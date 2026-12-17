@@ -53,7 +53,7 @@ node test/shots.mjs <file.pdf> [outdir]          # screenshots at desktop, lapto
 
 ## What has been verified
 - Profiles vs Fogra's measurements: 0.03 dE2000 on average for each paper (largest difference 0.33).
-- App vs Little CMS using the same profile: 99% of test colours within 0.7 dE2000 (coated) and 0.9 (uncoated).
+- App vs Little CMS using the same profile: 99% of test colours within 0.4 dE2000 (coated) and 0.5 (uncoated).
 - 27 real Figma/print PDFs: unchanged round trip is pixel-identical, and an independent audit finds no RGB left
   anywhere after conversion.
 - Generated fixtures for rg/RG, gradients (type 2/3), palette, 16-bit, predictor, inline, Lab, Display P3 and

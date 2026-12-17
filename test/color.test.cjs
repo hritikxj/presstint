@@ -15,6 +15,16 @@ for (const id of ['coated', 'uncoated']) {
   // 2. CMYK -> Lab interpolation vs full-precision profile
   let e = v.cmyk.map((c, i) => C.deltaE(C.cmykToLab(p, ...c), v.cmyk_lab[i])).sort((a, b) => a - b);
   check(e[Math.floor(e.length * .99)] < 1.0, `${id}: CMYK->Lab interpolation, dE mean ${(e.reduce((a, b) => a + b) / e.length).toFixed(2)}, 99th pct ${e[Math.floor(e.length * .99)].toFixed(2)}, max ${e.at(-1).toFixed(2)}`);
+  // 2b. no bad spots: every node of the sRGB table prints close to what its neighbours suggest
+  const N = p.rgbGrid, node = (r, g, b) => C.cmykToLab(p, ...p.rgb2cmyk.subarray(((r * N + g) * N + b) * 4, ((r * N + g) * N + b) * 4 + 4));
+  let bump = 0, where = '';
+  for (let r = 0; r < N; r++) for (let g = 0; g < N; g++) for (let b = 0; b < N; b++) for (let ax = 0; ax < 3; ax++) {
+    const q = [r, g, b]; if (!q[ax] || q[ax] === N - 1) continue;
+    const lo = q.slice(), hi = q.slice(); lo[ax]--; hi[ax]++;
+    const A = node(...lo), B = node(...hi), d = C.deltaE(node(r, g, b), A.map((v, i) => (v + B[i]) / 2));
+    if (d > bump) { bump = d; where = q.map(v => Math.round(v * 255 / (N - 1))).join(','); }
+  }
+  check(bump < 4, `${id}: no bad spots in the colour table, largest bump ${bump.toFixed(2)} dE at rgb ${where}`);
   // 3. sRGB -> Lab
   let s = Math.max(...v.rgb.map((c, i) => C.deltaE(C.srgbToLab(...c), v.rgb_lab[i])));
   check(s < 0.05, `${id}: sRGB->Lab max dE ${s.toFixed(3)}`);

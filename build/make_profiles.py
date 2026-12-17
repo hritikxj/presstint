@@ -8,8 +8,8 @@ checked against a fixed hash and kept in profiles/data/ (not committed).
   wanted colour -> ink solver (below)                 -> ink tables (B2A, and the app's sRGB table)
 
 The solver picks the inks for a whole grid of colours at once. For each colour it minimises
-  * the visible error, half CIEDE2000-style weights in Lab, half OKLab. OKLab keeps the hue looking the same
-    when a screen colour is too vivid for ink, so strong blues stay blue instead of turning purple;
+  * the visible error, measured with CIEDE2000 and CAM16-UCS together, with extra weight on keeping the hue, so
+    strong blues stay blue, and some on staying rich;
   * the distance to a smooth black-ink curve;
   * the difference from its neighbours, so gradients stay clean;
 within 0-100% per ink and the total ink limit.
@@ -27,13 +27,13 @@ DATA_SHA = '4d20d72b4f6ffa07e7e3e3bb301c8b2d18b0ac1af06940f78b3126527cc8f0b1'
 # tint: how far from neutral the deepest black may go. look: solver weights (see solve), chosen by comparing
 # accuracy, vividness, hue, detail, smoothness and ink use together.
 PROFILES = [
-    dict(id='coated', data='FOGRA51', tac=3.0, tint=0.3, name='CMYK Converter Coated v2 (FOGRA51)',
-         look=dict(chroma=1.95, swing=0.35, hue=2.4, red=0.8, blue=0.5)),
-    dict(id='uncoated', data='FOGRA52', tac=2.8, tint=2.8, name='CMYK Converter Uncoated v2 (FOGRA52)',
-         look=dict(chroma=1.55, swing=0.05, hue=2.45, red=0.6, blue=0.7, deep=4)),
+    dict(id='coated', data='FOGRA51', tac=3.0, tint=0.3, name='CMYK Converter Coated r3 (FOGRA51)',
+         look=dict(hue=1.4, chroma=0.7)),
+    dict(id='uncoated', data='FOGRA52', tac=2.8, tint=2.8, name='CMYK Converter Uncoated r3 (FOGRA52)',
+         look=dict(hue=1.4, chroma=0.6, deep=3)),
 ]
 COPYRIGHT = 'Copyright 2026 Hritik Jasnani. MIT License. May be used, embedded and shared freely.'
-GRID, RGB_GRID, LAB_GRID = 17, 33, 33
+GRID, RGB_GRID, LAB_GRID = 17, 33, 37
 W = np.array([0.9642, 1.0, 0.8249])
 EPS, KAP = 216 / 24389, 24389 / 27
 
@@ -68,15 +68,6 @@ def scale_black(lab, black):
 def unscale_black(lab, black):
     B = lab_to_xyz(np.asarray(black, float))
     return xyz_to_lab(np.maximum(0, (lab_to_xyz(lab) - B) * W / (W - B)))
-
-
-D50_D65 = np.array([[0.9554734, -0.0230985, 0.0632593], [-0.0283697, 1.0099955, 0.0210414], [0.0123140, -0.0205077, 1.3303659]])
-OK1 = np.array([[0.8189330101, 0.3618667424, -0.1288597137], [0.0329845436, 0.9293118715, 0.0361456387], [0.0482003018, 0.2643662691, 0.6338517070]])
-OK2 = np.array([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099], [0.0259040371, 0.7827717662, -0.8086757660]])
-
-
-def oklab(lab):
-    return np.cbrt(lab_to_xyz(lab) @ D50_D65.T @ OK1.T) @ OK2.T
 
 
 def interp(T, x):
@@ -157,37 +148,72 @@ def black_curve(lab, ink, black):
     return ink[3] * (1 - j) ** 2.1 * np.exp(-(np.hypot(lab[:, 1], lab[:, 2]) / 70) ** 2)
 
 
-def solve(T, target, tac, kp, N, iters=120, w_k=2.5, w_smooth=0.02, hue=1.6, chroma=1.0, swing=0.0, red=0.0, blue=0.0, deep=0.0):
-    """Inks for a grid of wanted colours. Weights: hue and chroma keep too-vivid colours on hue and rich; swing, red and
-    blue shift the chroma weight between colour families; deep favours dark over neutral in the blackest greys."""
+def ciede_vector(lab, target):
+    """Three numbers whose length is the CIEDE2000 difference."""
+    L1, a1, b1 = np.moveaxis(target, -1, 0); L2, a2, b2 = np.moveaxis(lab, -1, 0)
+    Cm = (np.hypot(a1, b1) + np.hypot(a2, b2)) / 2
+    G = 1.5 - .5 * np.sqrt(Cm ** 7 / (Cm ** 7 + 25. ** 7))
+    a1, a2 = G * a1, G * a2
+    C1, C2, h1, h2 = np.hypot(a1, b1), np.hypot(a2, b2), np.arctan2(b1, a1), np.arctan2(b2, a2)
+    d = (h2 - h1 + np.pi) % (2 * np.pi) - np.pi
+    h, C, L = np.degrees(h1 + d / 2) % 360, (C1 + C2) / 2, (L1 + L2) / 2
+    cos = lambda x: np.cos(np.radians(x))
+    t = 1 - .17 * cos(h - 30) + .24 * cos(2 * h) + .32 * cos(3 * h + 6) - .2 * cos(4 * h - 63)
+    dL = (L2 - L1) / (1 + .015 * (L - 50) ** 2 / np.sqrt(20 + (L - 50) ** 2))
+    dC, dH = (C2 - C1) / (1 + .045 * C), 2 * np.sqrt(C1 * C2 + 1e-12) * np.sin(d / 2) / (1 + .015 * C * t)
+    rt = -2 * np.sqrt(C ** 7 / (C ** 7 + 25. ** 7)) * np.sin(np.radians(60 * np.exp(-((h - 275) / 25) ** 2)))
+    return np.stack([dL, dC + rt / 2 * dH, dH * np.sqrt(1 - rt ** 2 / 4)], -1)
+
+
+CAT16 = np.array([[.401288, .650173, -.051461], [-.250268, 1.204414, .045854], [-.002079, .048952, .953127]])
+
+
+def cam16ucs(lab):
+    """CAM16-UCS (D50, average surround, La 64): distances match perceived differences, also for vivid colours."""
+    La, n = 64., .2
+    rw = CAT16 @ (W * 100)
+    Dg = 1 - 1 / 3.6 * np.exp((-La - 42) / 92)
+    gain, k = Dg * 100 / rw + 1 - Dg, 1 / (5 * La + 1)
+    Fl = .2 * k ** 4 * 5 * La + .1 * (1 - k ** 4) ** 2 * (5 * La) ** (1 / 3)
+    z, Nbb = 1.48 + np.sqrt(n), .725 * n ** -.2
+    def adapt(r):
+        t = (Fl * np.abs(r) / 100) ** .42
+        return np.sign(r) * 400 * t / (t + 27.13) + .1
+    r, w = adapt((lab_to_xyz(lab) * 100 @ CAT16.T) * gain), adapt(rw * gain)
+    R, G, B = np.moveaxis(r, -1, 0)
+    a, b = R - 12 * G / 11 + B / 11, (R + G - 2 * B) / 9
+    q = np.hypot(a, b) + 1e-12
+    e = .25 * ((a * np.cos(2) - b * np.sin(2)) / q + 3.8)
+    light = lambda R, G, B: (2 * R + G + B / 20 - .305) * Nbb
+    J = 100 * np.maximum(light(R, G, B) / light(*w), 1e-9) ** (.69 * z)
+    t = 50000 / 13 * Nbb * e * q / (R + G + 1.05 * B)
+    M = np.maximum(t, 0) ** .9 * np.sqrt(J / 100) * (1.64 - .29 ** n) ** .73 * Fl ** .25
+    M = np.log(1 + .0228 * M) / .0228 / q
+    return np.stack([1.7 * J / (1 + .007 * J), M * a, M * b], -1)
+
+
+def solve(T, target, tac, kp, N, iters=120, w_k=2.5, w_smooth=0.02, cam=0.8, hue=0.0, chroma=0.0, deep=0.0):
+    """Inks for a grid of wanted colours: minimises CIEDE2000 and CAM16-UCS differences together. hue and chroma add
+    weight to staying on hue and staying rich; deep favours dark over neutral in the blackest greys."""
     n, (L, a, b) = len(target), target.T
     C = np.hypot(a, b)
-    def axis(u, r):
-        u = u / np.maximum(r, 1e-9)[:, None]
-        u[r < 1e-6] = (1, 0)
-        return u
-    u = axis(np.stack([a, b], -1), C)
-    SL, SC, SH = 1 + .015 * (L - 50) ** 2 / np.sqrt(20 + (L - 50) ** 2), 1 + .045 * C, 1 + .015 * C
-    Q = np.zeros((n, 3, 3))                                             # weights in Lab
-    Q[:, 0, 0] = 1 / SL; Q[:, 1, 1:] = u / SC[:, None]; Q[:, 2, 1] = -u[:, 1] / SH; Q[:, 2, 2] = u[:, 0] / SH
-    to = oklab(target); Co = np.hypot(to[:, 1], to[:, 2]); uo = axis(to[:, 1:].copy(), Co)
-    R, sh = np.zeros((n, 3, 3)), hue * 250 / (1 + 4 * Co)               # weights in OKLab
-    R[:, 0, 0] = 100 / SL; R[:, 1, 1:] = uo * (250 / (1 + 11 * Co))[:, None]; R[:, 2, 1] = -uo[:, 1] * sh; R[:, 2, 2] = uo[:, 0] * sh
-    dark = 1 + deep * np.exp(-(C / 12) ** 2) * np.clip((interp(T, np.array([[0, 0, 0, 1.]]))[0, 0] - L) / 3, 0, 1)
-    rich = chroma - swing * (uo @ [np.cos(np.radians(142)), np.sin(np.radians(142))])   # greens need the least help
-    ho = np.degrees(np.arctan2(to[:, 2], to[:, 1])) % 360
-    bump = lambda centre, width: np.exp(-(((ho - centre + 180) % 360 - 180) / width) ** 2)
-    rich = rich + red * bump(29, 30) + blue * bump(264, 22)
-    Q[:, 1] *= rich[:, None]; R[:, 1] *= rich[:, None]
-    Q[:, 0] *= dark[:, None]; R[:, 0] *= dark[:, None]
-    Q *= np.sqrt(.5); R *= np.sqrt(.5)
-    Lk = interp(T, np.array([[0, 0, 0, 1.]]))[0, 0]                      # the deepest greys keep their full ink
-    ws = w_smooth * 1e4 * (1 - .98 * np.exp(-(C / 25) ** 2) * np.clip((Lk + 8 - L) / 8, 0, 1))
+    Lk = interp(T, np.array([[0, 0, 0, 1.]]))[0, 0]
+    dark = 1 + deep * np.exp(-(C / 12) ** 2) * np.clip((Lk - L) / 3, 0, 1)
+    ct = cam16ucs(target)
+    u = ct[:, 1:] / np.maximum(np.hypot(ct[:, 1], ct[:, 2]), 1e-6)[:, None]
+    vivid = np.clip(np.hypot(ct[:, 1], ct[:, 2]) / 15, 0, 1)            # no hue to protect in greys
+    ws = w_smooth * 1e4 * (1 - .98 * np.exp(-(C / 25) ** 2) * np.clip((Lk + 8 - L) / 8, 0, 1))   # full ink in blacks
+
+    def visible(v):
+        e, c = ciede_vector(v, target), (cam16ucs(v) - ct)
+        e = np.concatenate([e[:, :1] * dark[:, None], e[:, 1:]], 1)
+        along, across = (c[:, 1:] * u).sum(1) * vivid, (c[:, 2] * u[:, 0] - c[:, 1] * u[:, 1]) * vivid
+        return np.concatenate([e, cam * c, (hue * across)[:, None], (chroma * along)[:, None]], 1)
 
     def residual(x):
-        v = interp(T, x); ov = oklab(v)
-        return v, np.concatenate([np.einsum('nij,nj->ni', Q, v - target), np.einsum('nij,nj->ni', R, ov - to),
-                                  (w_k * (x[:, 3] - kp))[:, None], (np.maximum(0, x.sum(1) - tac) * 100)[:, None]], 1)
+        v = interp(T, x)
+        return v, np.concatenate([visible(v), (w_k * (x[:, 3] - kp))[:, None],
+                                  (np.maximum(0, x.sum(1) - tac) * 100)[:, None]], 1)
 
     def slope(x, v):
         J, h = [], 1 / 32
@@ -195,10 +221,10 @@ def solve(T, target, tac, kp, N, iters=120, w_k=2.5, w_smooth=0.02, hue=1.6, chr
             hi, lo = x.copy(), x.copy()
             hi[:, k] = np.minimum(1, hi[:, k] + h); lo[:, k] = np.maximum(0, lo[:, k] - h)
             J.append((interp(T, hi) - interp(T, lo)) / (hi[:, k] - lo[:, k])[:, None])
-        J, e, o0 = np.stack(J, -1), 1e-3, oklab(v)
-        dO = np.stack([(oklab(v + e * np.eye(3)[i]) - o0) / e for i in range(3)], -1)
-        out = np.concatenate([Q @ J, R @ (dO @ J), np.zeros((n, 2, 4))], 1)
-        out[:, 6, 3] = w_k; out[:, 7] = np.where(x.sum(1) > tac, 100., 0)[:, None]
+        J, e = np.stack(J, -1), 1e-3
+        dV = np.stack([(visible(v + e * np.eye(3)[i]) - visible(v - e * np.eye(3)[i])) / (2 * e) for i in range(3)], -1)
+        out = np.concatenate([dV @ J, np.zeros((n, 2, 4))], 1)
+        out[:, 8, 3] = w_k; out[:, 9] = np.where(x.sum(1) > tac, 100., 0)[:, None]
         return out
 
     def neighbours(x):
@@ -228,6 +254,16 @@ def solve(T, target, tac, kp, N, iters=120, w_k=2.5, w_smooth=0.02, hue=1.6, chr
         x = np.where(ok[:, None], y, x); lam = np.clip(np.where(ok, lam * .4, lam * 4), 1e-5, 1e6)
         if it % 20 == 19:
             lam = np.minimum(lam, 1)
+        if it % 10 == 9 and it < iters - 15:                            # free any colour stuck on a poor mix: try its neighbours'
+            own = (residual(x)[1] ** 2).sum(1)
+            X, idx = x.reshape(N, N, N, 4), np.indices((N, N, N))
+            for ax in range(3):
+                for step in (-1, 1):
+                    at = idx.copy(); at[ax] = np.clip(at[ax] + step, 0, N - 1)
+                    y = X[tuple(at)].reshape(-1, 4)
+                    c = (residual(y)[1] ** 2).sum(1)
+                    better = c < own * .98 - 1e-4
+                    x = np.where(better[:, None], y, x); own = np.where(better, c, own); lam = np.where(better, 1e-2, lam)
     return np.clip(x * np.minimum(1, tac / np.maximum(x.sum(1), 1e-9))[:, None], 0, 1)
 
 
@@ -236,26 +272,33 @@ def s15(v):
     return struct.pack('>i', int(round(v * 65536)))
 
 
-def lut16(clut, n_in, n_out, grid):
+def lut16(clut, n_in, n_out, grid, curves=None):
     head = b'mft2' + bytes(4) + bytes([n_in, n_out, grid, 0]) + b''.join(s15(v) for v in np.eye(3).ravel())
-    ramp, size, first = np.array([0, 65535], '>u2').tobytes(), 2, b''
-    if n_in == 3:                                                       # L*100 is 65280: put white exactly on the last node
-        u = np.arange(256) / 255
-        ramp, size = np.round(u * 65535).astype('>u2').tobytes(), 256
-        first = np.round(np.minimum(1, u * 255 / 254) * 65535).astype('>u2').tobytes()
-    curves = first + ramp * (n_in - (1 if first else 0))
-    ramp = np.array([0, 65535], '>u2').tobytes()
-    return head + struct.pack('>HH', size, 2) + curves + np.round(np.clip(clut, 0, 1) * 65535).astype('>u2').tobytes() + ramp * n_out
+    u16 = lambda v: np.round(np.clip(v, 0, 1) * 65535).astype('>u2').tobytes()
+    curves = [np.array([0, 1.])] * n_in if curves is None else curves
+    return (head + struct.pack('>HH', len(curves[0]), 2) + b''.join(u16(c) for c in curves) + u16(clut)
+            + u16(np.array([0, 1.])) * n_out)
 
 
 def encode_lab(lab):                                                    # ICC v2 16-bit Lab
     return np.stack([lab[..., 0] * 652.8, (lab[..., 1] + 128) * 256, (lab[..., 2] + 128) * 256], -1) / 65535
 
 
-def lab_grid():
-    h = np.linspace(0, 1, LAB_GRID)
-    L, a, b = np.meshgrid(h * 100, h * 65535 / 256 - 128, h * 65535 / 256 - 128, indexing='ij')
-    return np.stack([L, a, b], -1).reshape(-1, 3)
+def lab_grid(black):
+    """Grid of Lab colours for the B2A tables, and the curves that lead to it: closer steps near grey, where the eye
+    is most critical, with nodes exactly on paper white and on the deepest black."""
+    n = LAB_GRID - 1
+    t = np.linspace(0, 1, LAB_GRID)
+    at = round(black[0] / 100 * n) / n                                  # this node holds the black
+    Ls = np.interp(t, [0, at, 1], [0, black[0], 100])
+    side = lambda q: .6 * q + .4 * q ** 3
+    ab = np.sign(t - .5) * side(np.abs(2 * t - 1)) * 128
+    v = np.linspace(0, 1, 4096)
+    fine = np.linspace(-1, 1, 20001)
+    curve_ab = np.interp(v * 65535 / 256 - 128, np.sign(fine) * side(np.abs(fine)) * 128, (fine + 1) / 2)
+    curve_L = np.interp(v * 65535 / 652.8, [0, black[0], 100], [0, at, 1])
+    L, a, b = np.meshgrid(Ls, ab, ab, indexing='ij')
+    return np.stack([L, a, b], -1).reshape(-1, 3), [curve_L, curve_ab, curve_ab]
 
 
 def desc(text):
@@ -295,18 +338,21 @@ def build(p):
     rgb2cmyk = inks(scale_black(srgb_to_lab(rgb), black), RGB_GRID)
     rgb2cmyk[-1] = 0                                                    # white is bare paper
 
-    lab = lab_grid()                                                    # the profile's tables, for other software
+    lab, curves = lab_grid(black)                                       # the profile's tables, for other software
     white = np.abs(lab - (100, 0, 0)).max(1) < 0.01
-    colorimetric, perceptual = inks(lab, LAB_GRID), inks(scale_black(lab, black), LAB_GRID)
-    colorimetric[white] = perceptual[white] = 0
+    colorimetric = inks(lab, LAB_GRID)
+    lab_p, curves_p = lab_grid(np.zeros(3) + 1e-6)                      # perceptual: black is already scaled to zero
+    white_p = np.abs(lab_p - (100, 0, 0)).max(1) < 0.01
+    perceptual = inks(scale_black(lab_p, black), LAB_GRID)
+    colorimetric[white] = perceptual[white_p] = 0
     off = np.linalg.norm(interp(T, colorimetric) - lab, axis=1) > 3
     a2b = lut16(encode_lab(T), 4, 3, GRID)
     a2b_p = lut16(encode_lab(unscale_black(T, black)), 4, 3, GRID)
-    b2a = lut16(colorimetric, 3, 4, LAB_GRID)
+    b2a = lut16(colorimetric, 3, 4, LAB_GRID, curves)
     os.makedirs(os.path.join(ROOT, 'src', 'profiles'), exist_ok=True)
     path = os.path.join(ROOT, 'src', 'profiles', p['id'] + '.icc')
-    write_icc(path, p['name'], paper, [('A2B0', a2b_p), ('B2A0', lut16(perceptual, 3, 4, LAB_GRID)), ('A2B1', a2b),
-              ('B2A1', b2a), ('A2B2', a2b), ('B2A2', b2a), ('gamt', lut16(off.astype(float), 3, 1, LAB_GRID))])
+    write_icc(path, p['name'], paper, [('A2B0', a2b_p), ('B2A0', lut16(perceptual, 3, 4, LAB_GRID, curves_p)), ('A2B1', a2b),
+              ('B2A1', b2a), ('A2B2', a2b), ('B2A2', b2a), ('gamt', lut16(off.astype(float)[:, None], 3, 1, LAB_GRID, curves))])
     os.makedirs(os.path.join(ROOT, 'build', 'cache'), exist_ok=True)
     np.savez(os.path.join(ROOT, 'build', 'cache', p['id'] + '.npz'), rgb2cmyk=rgb2cmyk, press=T, cmyk=cmyk, lab=rel)
     print(f"{p['id']}: black {np.round(ink * 100).astype(int)} L* {black[0]:.1f}, ink limit {p['tac'] * 100:.0f}%, {os.path.getsize(path) / 1e6:.2f} MB")
