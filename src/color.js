@@ -189,7 +189,8 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
       how = 'profile';
       C.cmykToLab(p, cm[0], cm[1], cm[2], cm[3], lab);
       var d0 = C.deltaE(target, lab);
-      if (d0 > 2) {                       // out of range or imprecise: search the closest printable colour
+      // This project's own tables already hold the best ink mix, weighing hue and richness too. Others get a search.
+      if (d0 > 2 && !p.solved) {          // out of range or imprecise: search the closest printable colour
         var near = C.nearestPrintable(p, target, cm);
         C.cmykToLab(p, near[0], near[1], near[2], near[3], lab);
         if (C.deltaE(target, lab) < d0 - 0.5) { cm = near; how = 'nearest'; }
@@ -339,8 +340,8 @@ if (typeof module !== 'undefined') module.exports = CMYK;
     if (C.isNeutral(s[0], s[1], s[2])) return C.flatColour(p, s[0], s[1], s[2], usage);
     var target = C.bpcTarget(p, src.toLab(r, g, b)), start = C.rgbToCmyk(p, s[0], s[1], s[2]), lab = [0, 0, 0];
     C.cmykToLab(p, start[0], start[1], start[2], start[3], lab);
-    var cm = start, how = 'profile', d0 = C.deltaE(target, lab);
-    if (d0 > 2) { var nr = C.nearestPrintable(p, target, start); C.cmykToLab(p, nr[0], nr[1], nr[2], nr[3], lab); if (C.deltaE(target, lab) < d0 - 0.5) { cm = nr; how = 'nearest'; } }
+    var cm = start, how = 'profile', d0 = C.deltaE(target, lab), rich = p.solved ? Math.hypot(lab[1], lab[2]) : 0;
+    if (d0 > 2) { var nr = C.nearestPrintable(p, target, start); C.cmykToLab(p, nr[0], nr[1], nr[2], nr[3], lab); if (C.deltaE(target, lab) < d0 - 0.5 && Math.hypot(lab[1], lab[2]) >= rich) { cm = nr; how = 'nearest'; } }
     C.cmykToLab(p, cm[0], cm[1], cm[2], cm[3], lab);
     return { cmyk: cm.map(function (v) { return Math.round(v) / 255; }), how: how, dE: C.deltaE(target, lab) };
   };

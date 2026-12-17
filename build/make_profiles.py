@@ -24,9 +24,13 @@ from scipy.interpolate import RBFInterpolator
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_URL = 'https://fogra.org/fileadmin/files/7_downloads/Charakterisierungsdaten/FOGRA39_to_FOGRA60_v2.zip'
 DATA_SHA = '4d20d72b4f6ffa07e7e3e3bb301c8b2d18b0ac1af06940f78b3126527cc8f0b1'
+# tint: how far from neutral the deepest black may go. look: solver weights (see solve), chosen by comparing
+# accuracy, vividness, hue, detail, smoothness and ink use together.
 PROFILES = [
-    dict(id='coated', data='FOGRA51', tac=3.0, name='CMYK Converter Coated v1 (FOGRA51)'),
-    dict(id='uncoated', data='FOGRA52', tac=2.8, name='CMYK Converter Uncoated v1 (FOGRA52)'),
+    dict(id='coated', data='FOGRA51', tac=3.0, tint=0.3, name='CMYK Converter Coated v2 (FOGRA51)',
+         look=dict(chroma=1.95, swing=0.35, hue=2.4, red=0.8, blue=0.5)),
+    dict(id='uncoated', data='FOGRA52', tac=2.8, tint=2.8, name='CMYK Converter Uncoated v2 (FOGRA52)',
+         look=dict(chroma=1.55, swing=0.05, hue=2.45, red=0.6, blue=0.7, deep=4)),
 ]
 COPYRIGHT = 'Copyright 2026 Hritik Jasnani. MIT License. May be used, embedded and shared freely.'
 GRID, RGB_GRID, LAB_GRID = 17, 33, 33
@@ -131,16 +135,16 @@ def press_table(model):
 
 
 # ---- ink solver ----------------------------------------------------------------------------------------
-def black_point(T, tac):
-    """Darkest mix that is still neutral, within the ink limit."""
-    h, best = np.linspace(0.3, 1, 71), None
-    c, m = (a.ravel() for a in np.meshgrid(h, h, indexing='ij'))
+def black_point(T, tac, tint=0.3):
+    """Darkest mix within the ink limit that stays within `tint` of neutral."""
+    h, best = np.linspace(0, 1, 101), None
+    c, m = (a.ravel() for a in np.meshgrid(h[30:], h[30:], indexing='ij'))
     for k in (0.9, 0.93, 0.95, 0.97, 1.0):
         for y in h:
             q = np.stack([c, m, np.full(c.size, y), np.full(c.size, k)], -1)
             q = q[q.sum(1) <= tac]
             v = interp(T, q)
-            s = v[:, 0] + 3 * np.maximum(0, np.hypot(v[:, 1], v[:, 2]) - 0.3)
+            s = v[:, 0] + 3 * np.maximum(0, np.hypot(v[:, 1], v[:, 2]) - tint)
             i = s.argmin()
             if best is None or s[i] < best[0]:
                 best = (s[i], q[i], v[i])
@@ -153,7 +157,9 @@ def black_curve(lab, ink, black):
     return ink[3] * (1 - j) ** 2.1 * np.exp(-(np.hypot(lab[:, 1], lab[:, 2]) / 70) ** 2)
 
 
-def solve(T, target, tac, kp, N, iters=120, w_k=2.5, w_smooth=0.02, hue=1.6):
+def solve(T, target, tac, kp, N, iters=120, w_k=2.5, w_smooth=0.02, hue=1.6, chroma=1.0, swing=0.0, red=0.0, blue=0.0, deep=0.0):
+    """Inks for a grid of wanted colours. Weights: hue and chroma keep too-vivid colours on hue and rich; swing, red and
+    blue shift the chroma weight between colour families; deep favours dark over neutral in the blackest greys."""
     n, (L, a, b) = len(target), target.T
     C = np.hypot(a, b)
     def axis(u, r):
@@ -167,6 +173,13 @@ def solve(T, target, tac, kp, N, iters=120, w_k=2.5, w_smooth=0.02, hue=1.6):
     to = oklab(target); Co = np.hypot(to[:, 1], to[:, 2]); uo = axis(to[:, 1:].copy(), Co)
     R, sh = np.zeros((n, 3, 3)), hue * 250 / (1 + 4 * Co)               # weights in OKLab
     R[:, 0, 0] = 100 / SL; R[:, 1, 1:] = uo * (250 / (1 + 11 * Co))[:, None]; R[:, 2, 1] = -uo[:, 1] * sh; R[:, 2, 2] = uo[:, 0] * sh
+    dark = 1 + deep * np.exp(-(C / 12) ** 2) * np.clip((interp(T, np.array([[0, 0, 0, 1.]]))[0, 0] - L) / 3, 0, 1)
+    rich = chroma - swing * (uo @ [np.cos(np.radians(142)), np.sin(np.radians(142))])   # greens need the least help
+    ho = np.degrees(np.arctan2(to[:, 2], to[:, 1])) % 360
+    bump = lambda centre, width: np.exp(-(((ho - centre + 180) % 360 - 180) / width) ** 2)
+    rich = rich + red * bump(29, 30) + blue * bump(264, 22)
+    Q[:, 1] *= rich[:, None]; R[:, 1] *= rich[:, None]
+    Q[:, 0] *= dark[:, None]; R[:, 0] *= dark[:, None]
     Q *= np.sqrt(.5); R *= np.sqrt(.5)
     Lk = interp(T, np.array([[0, 0, 0, 1.]]))[0, 0]                      # the deepest greys keep their full ink
     ws = w_smooth * 1e4 * (1 - .98 * np.exp(-(C / 25) ** 2) * np.clip((Lk + 8 - L) / 8, 0, 1))
@@ -273,9 +286,9 @@ def write_icc(path, name, paper, tables):
 def build(p):
     cmyk, rel, paper = measurements(p['data'])
     T = press_table(press_model(cmyk, rel))
-    ink, black = black_point(T, p['tac'])
+    ink, black = black_point(T, p['tac'], p['tint'])
     black = np.array([black[0], 0, 0])                                  # aim for neutral darks, as other colour engines do
-    inks = lambda target, N: solve(T, target, p['tac'], black_curve(target, ink, black), N)
+    inks = lambda target, N: solve(T, target, p['tac'], black_curve(target, ink, black), N, **p['look'])
 
     h = np.linspace(0, 1, RGB_GRID)                                     # the app's own table, solved directly
     rgb = np.stack(np.meshgrid(h, h, h, indexing='ij'), -1).reshape(-1, 3)

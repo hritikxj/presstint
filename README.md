@@ -28,11 +28,12 @@ network connections, and it works offline (even opened as a local file).
 - The two output profiles in `src/profiles/` are this project's own. `build/make_profiles.py` builds them from
   Fogra's characterisation data (1617 measured ink mixes per paper): FOGRA51 for coated, FOGRA52 for uncoated.
   No third-party profile is used. An ink solver picks C, M, Y and K for a whole grid of colours at once, weighing
-  visible error, a smooth black curve, clean gradients and the ink limit (300% coated, 280% uncoated).
+  visible error, hue, richness, a smooth black curve, clean gradients and the ink limit (300% coated, 280% uncoated).
 - `build/make_luts.py` turns them into the browser's lookup tables, and writes Little CMS reference values for tests.
 - sRGB to CMYK: relative colorimetric with black point compensation (tetrahedral interpolation).
-- Flat colours that ink can't reach are moved to the **nearest printable colour** (CIEDE2000 search within the
-  total ink limit) instead of being clipped.
+- Colours that ink can't reach go to the best printable match: steady hue first, then as much richness as possible.
+  Flat colours and photos use the same table, so they match. With a custom profile, flat colours get a CIEDE2000
+  search for the nearest printable colour instead.
 - Neutral greys print with black ink only; black text and thin lines use 100% K; large solid black shapes use the
   profile's rich black (identical to photo blacks, so there are no seams).
 - Greyscale images stay on the black plate. JPEGs are decoded like libjpeg (smooth chroma upsampling).
@@ -52,7 +53,7 @@ node test/shots.mjs <file.pdf> [outdir]          # screenshots at desktop, lapto
 
 ## What has been verified
 - Profiles vs Fogra's measurements: 0.03 dE2000 on average for each paper (largest difference 0.33).
-- App vs Little CMS using the same profile: 99% of test colours within 0.6 dE2000 (coated) and 0.85 (uncoated).
+- App vs Little CMS using the same profile: 99% of test colours within 0.7 dE2000 (coated) and 0.9 (uncoated).
 - 27 real Figma/print PDFs: unchanged round trip is pixel-identical, and an independent audit finds no RGB left
   anywhere after conversion.
 - Generated fixtures for rg/RG, gradients (type 2/3), palette, 16-bit, predictor, inline, Lab, Display P3 and
