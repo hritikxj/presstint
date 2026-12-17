@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import C from './node-env.mjs';
+const {PDFDocument,PDFName}=PDFLib, name=k=>PDFName.of(k);
+const doc=await PDFDocument.create(), ctx=doc.context;
+const page=doc.addPage([72,72]);
+page.setTrimBox(9,9,54,54);
+page.setBleedBox(0,0,72,72);
+const image=ctx.register(ctx.flateStream(Uint8Array.of(100,128,128),{
+  Type:'XObject',Subtype:'Image',Width:1,Height:1,BitsPerComponent:8,
+  ColorSpace:['Lab',{WhitePoint:[.9642,1,.8249]}]
+}));
+const gradient=ctx.register(ctx.obj({ShadingType:2,ColorSpace:'DeviceRGB',Coords:[0,0,72,0],
+  Function:[0,1,.5].map(v=>({FunctionType:2,Domain:[0,1],C0:[v],C1:[1-v],N:1}))}));
+page.node.set(name('Resources'),ctx.obj({Shading:{S:gradient},XObject:{I:image}}));
+page.node.set(name('Contents'),ctx.register(ctx.flateStream('/S sh q 36 0 0 36 0 0 cm /I Do Q 1 1 1 1 k 0 0 1 1 re f')));
+const input=await doc.save();
+const normal=await C.convertPdf(input,'coated');
+assert.equal(normal.report.clean,true);
+assert.equal(normal.report.shadings,1);
+assert.equal(normal.report.images,1);
+assert.equal(normal.report.ink,400);
+assert.deepEqual(normal.report.checks.pages[0],{trim:true,width:19.1,height:19.1,bleed:3.2,invalid:false,dpi:2});
+const profile=C.profile('coated');
+const original=profile.icc;
+if (!original) {
+  await assert.rejects(C.convertPdf(input,'coated',{raster:async()=>{}}),/profile/);
+  console.log('No local ICC file. Skipped embedded profile comparisons.');
+} else {
+  const flat=await C.convertPdf(input,'coated',{raster:async()=>({
+    pixels:new Uint8Array(300*300*4).fill(255).buffer,width:300,height:300
+  })});
+  assert.equal(new TextDecoder().decode(flat.bytes.slice(0,8)),'%PDF-1.3');
+  for (const result of [normal,flat]) {
+    const pdf=await PDFDocument.load(result.bytes,{updateMetadata:false});
+    const intent=pdf.catalog.lookup(name('OutputIntents')).lookup(0);
+    const icc=intent.lookup(name('DestOutputProfile'));
+    assert.deepEqual(new Uint8Array(C.streams.decode(icc)),original);
+    assert.deepEqual(pdf.getPage(0).getTrimBox(),page.getTrimBox());
+    if (result.report.flat) {
+      const info=pdf.context.lookup(pdf.context.trailerInfo.Info);
+      assert.equal(info.lookup(name('GTS_PDFXConformance')).decodeText(),'PDF/X-1a:2001');
+      assert.equal(C.checkPdf(pdf).pages[0].dpi,300);
+      assert.equal(C.auditPdf(pdf).total,0);
+    }
+  }
+}
+console.log('Print checks and PDF exports passed');

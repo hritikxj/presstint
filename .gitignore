@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+test/out/
+test/corpus.local.txt
+dist/
+# Local only: Fogra's measurement files and any third-party ICC profiles. This project's own are in src/profiles/
+/profiles/
+/build/cache/
