@@ -20,7 +20,9 @@ from icc import cmyk_to_lab
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROFILES = [
-    dict(id='coated', label='Coated paper', condition='FOGRA51',
+    dict(id='coated', label='Coated paper', condition='FOGRA39',
+         info='Offset on coated paper, ISO 12647-2:2004 (FOGRA39)'),
+    dict(id='coated51', label='Coated paper', condition='FOGRA51',
          info='Offset on premium coated paper, ISO 12647-2:2013 (FOGRA51)'),
     dict(id='uncoated', label='Uncoated paper', condition='FOGRA52',
          info='Offset on wood-free uncoated paper, ISO 12647-2:2013 (FOGRA52)'),
@@ -87,4 +89,5 @@ def build(p):
 
 if __name__ == '__main__':
     for p in PROFILES:
-        build(p)
+        if p['id'] in sys.argv[1:] or len(sys.argv) == 1:
+            build(p)

@@ -4,12 +4,12 @@ const $ = (s) => document.querySelector(s);
 const src = (id) => document.getElementById('lib-' + id).textContent.replace(/<\\\/script/gi, '<' + '/script').replace(/<\\!--/g, '<' + '!--');
 const blobUrl = (id) => URL.createObjectURL(new Blob([src(id)], { type: 'text/javascript' }));
 
-const ENGINE = ['color', 'luts-coated', 'luts-uncoated', 'content', 'streams', 'jpeg', 'preflight', 'profile', 'flat', 'convert', 'image'];
+const ENGINE = ['color', 'luts-coated', 'luts-coated51', 'luts-uncoated', 'content', 'streams', 'jpeg', 'preflight', 'profile', 'flat', 'convert', 'image'];
 const urls = {};
-for (const k of ['color', 'luts-coated', 'luts-uncoated']) urls[k] = blobUrl(k);
+for (const k of ['color', 'luts-coated', 'luts-coated51', 'luts-uncoated']) urls[k] = blobUrl(k);
 
 // colour engine on the main thread too (for previews)
-for (const k of ['color', 'luts-coated', 'luts-uncoated']) await import(urls[k]);
+for (const k of ['color', 'luts-coated', 'luts-coated51', 'luts-uncoated']) await import(urls[k]);
 const C = globalThis.CMYK;
 
 // pdf.js for rendering previews
@@ -77,10 +77,11 @@ worker.postMessage({ type: 'init', sources, order: ENGINE, embedded }, Object.va
 
 
 /* ------------------------------------------------------------ state */
-const state = { files: [], selected: null, paper: 'coated', imgfmt: 'tif', page: 1, mode: 'compare', split: 50, busy: false, showAll: false };
+const state = { files: [], selected: null, paper: 'coated', coated: 'coated', imgfmt: 'tif', page: 1, mode: 'compare', split: 50, busy: false, showAll: false };
 let nextId = 1;
 const PAPER_NOTE = {
-  coated: ['FOGRA51', 'Keep this profile unless your printer requests another.'],
+  coated: ['FOGRA39', 'Keep this profile unless your printer requests another.'],
+  coated51: ['FOGRA51', 'The newer coated standard. Untick it in Print options to return to FOGRA39.'],
   uncoated: ['FOGRA52', 'For uncoated paper such as plain offset stock.']
 };
 const sel = () => state.files.find((x) => x.id === state.selected) || null;
@@ -172,11 +173,21 @@ function showPaperPreset() {
   const [standard, guidance] = PAPER_NOTE[state.paper];
   $('#paperNote').textContent = standard;
   $('#paperNote').title = guidance;
-  $('#paper button[data-v="coated"]').setAttribute('aria-pressed', String(state.paper === 'coated'));
+  $('#paper button[data-v="coated"]').setAttribute('aria-pressed', String(state.paper !== 'uncoated'));
   $('#paper button[data-v="uncoated"]').setAttribute('aria-pressed', String(state.paper === 'uncoated'));
   hint.textContent='Optional. Use an ICC file from your printer for all files.';
 }
-seg($('#paper'), 'paper', () => { showPaperPreset(); changePaper(); });
+// Coated has two standards: FOGRA39 by default, FOGRA51 when ticked in Print options.
+$('#paper').addEventListener('click', (e) => {
+  const b = e.target.closest('button'), next = b && (b.dataset.v === 'coated' ? state.coated : b.dataset.v);
+  if (!b || b.disabled || state.paper === next) return;
+  state.paper = next; showPaperPreset(); changePaper();
+});
+$('#fogra51').onchange = (e) => {
+  state.coated = e.target.checked ? 'coated51' : 'coated';
+  if (state.paper === 'uncoated') return;            // remembered for the next time Coated is chosen
+  state.paper = state.coated; showPaperPreset(); changePaper();
+};
 seg($('#imgfmt'), 'imgfmt', () => {
   state.files.forEach((f) => { if (f.kind === 'image') { f.result = null; f.status = 'ready'; } });
   render(); pump();
@@ -221,7 +232,7 @@ async function addFiles(list) {
   if (!list.length) return;
   // A fresh batch starts on coated paper. Undo restores the previous job unchanged.
   if (!state.files.length) {
-    state.paper = 'coated';
+    state.paper = state.coated;
     showPaperPreset();
   }
   const previous = sel();

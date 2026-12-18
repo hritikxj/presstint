@@ -617,7 +617,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
           <button data-v="coated" aria-pressed="true"><b>Coated</b><small>Gloss, silk</small></button>
           <button data-v="uncoated" aria-pressed="false"><b>Uncoated</b><small>Plain, offset</small></button>
         </div>
-        <p class="cap" id="paperNote" title="Keep this profile unless your printer requests another.">FOGRA51</p>
+        <p class="cap" id="paperNote" title="Keep this profile unless your printer requests another.">FOGRA39</p>
       </section>
 
       <section aria-labelledby="h-img" id="imgSec" hidden>
@@ -642,6 +642,10 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
         <div id="pdfOptions" hidden>
           <label><input type="checkbox" id="pdfx" aria-describedby="flatHint"> Export as PDF/X-1a</label>
           <p id="flatHint">Only if requested by your printer. Each page becomes a 300 dpi image. Text, vectors and spot colours are flattened.</p>
+        </div>
+        <div id="coatedOptions">
+          <label><input type="checkbox" id="fogra51" aria-describedby="coatedHint"> Use FOGRA51 for coated paper</label>
+          <p id="coatedHint">Only if requested by your printer. The default for coated paper is FOGRA39.</p>
         </div>
         <button type="button" id="chooseProfile">Choose printer profile</button>
         <input type="file" id="profileFile" accept=".icc,.icm" hidden>
@@ -671,7 +675,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
 <dialog id="aboutDlg" aria-labelledby="aboutH">
   <h2 id="aboutH">How the conversion works</h2>
   <div class="dialog-copy">
-  <p>Colours are converted with this tool’s own profiles, built from Fogra’s published measurements of two standard print conditions: premium coated paper (FOGRA51) and uncoated paper (FOGRA52). They use relative colorimetric rendering with black point compensation, the same approach professional design tools use.</p>
+  <p>Colours are converted with this tool’s own profiles, built from Fogra’s published measurements of standard print conditions: coated paper (FOGRA39, or the newer FOGRA51) and uncoated paper (FOGRA52). They use relative colorimetric rendering with black point compensation, the same approach professional design tools use.</p>
   <p>Colours that ink can't reach, like neon greens or electric violets, are moved to the <b>closest colour ink can print</b>, keeping the hue steady and as much richness as the paper allows. The ΔE 2000 figure shows how visible the change is. Pure greys print with black ink only so they stay neutral. Black text uses 100% black so it stays crisp, while large black areas get a rich black that matches the blacks in photos.</p>
   <p>By default, PDFs keep their structure. Text stays text, vectors stay vectors, and Figma's cropping masks become equivalent clipping paths so they print correctly when scaled. Print options lets you use a printer’s ICC profile or make a flattened PDF/X-1a copy. Ask your printer to verify that copy before production. Print checks read the declared bleed boundaries and cannot verify artwork beyond the cut line.</p>
   <p>Everything runs in this browser tab. The page is technically blocked from sending data anywhere, and it keeps working with your internet turned off. Previews are an on-screen simulation; for critical colour, ask your print shop for a hard proof.</p>

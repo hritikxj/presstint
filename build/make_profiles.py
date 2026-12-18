@@ -15,9 +15,9 @@ The solver picks the inks for a whole grid of colours at once. For each colour i
 within 0-100% per ink and the total ink limit.
 
 Writes src/profiles/<id>.icc (ICC v2) and build/cache/<id>.npz (read by make_luts.py).
-Run:  python3 build/make_profiles.py      (numpy, scipy; about two minutes)
+Run:  python3 build/make_profiles.py [id ...]      (numpy, scipy; about two minutes per profile)
 """
-import hashlib, io, os, re, struct, subprocess, zipfile
+import hashlib, io, os, re, struct, subprocess, sys, zipfile
 import numpy as np
 from scipy.interpolate import RBFInterpolator
 
@@ -27,7 +27,9 @@ DATA_SHA = '4d20d72b4f6ffa07e7e3e3bb301c8b2d18b0ac1af06940f78b3126527cc8f0b1'
 # tint: how far from neutral the deepest black may go. look: solver weights (see solve), chosen by comparing
 # accuracy, vividness, hue, detail, smoothness and ink use together.
 PROFILES = [
-    dict(id='coated', data='FOGRA51', tac=3.0, tint=0.3, name='CMYK Converter Coated r3 (FOGRA51)',
+    dict(id='coated', data='FOGRA39', tac=3.0, tint=0.3, name='CMYK Converter Coated r3 (FOGRA39)',
+         look=dict(hue=1.4, chroma=0.7)),
+    dict(id='coated51', data='FOGRA51', tac=3.0, tint=0.3, name='CMYK Converter Coated r3 (FOGRA51)',
          look=dict(hue=1.4, chroma=0.7)),
     dict(id='uncoated', data='FOGRA52', tac=2.8, tint=2.8, name='CMYK Converter Uncoated r3 (FOGRA52)',
          look=dict(hue=1.4, chroma=0.6, deep=3)),
@@ -360,4 +362,5 @@ def build(p):
 
 if __name__ == '__main__':
     for p in PROFILES:
-        build(p)
+        if p['id'] in sys.argv[1:] or len(sys.argv) == 1:               # all of them, or only the ids named
+            build(p)

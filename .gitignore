@@ -6,3 +6,4 @@ dist/
 # Local only: Fogra's measurement files and any third-party ICC profiles. This project's own are in src/profiles/
 /profiles/
 /build/cache/
+/.claude/

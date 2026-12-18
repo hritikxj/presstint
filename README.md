@@ -6,7 +6,7 @@ network connections, and it works offline (even opened as a local file).
 
 ## What it does
 - **PDFs:** converted in place. Only colour values, image pixels and colour-space declarations change; text, fonts,
-  vectors, transparency and layout are untouched. Output declares its print condition (FOGRA51 / FOGRA52).
+  vectors, transparency and layout are untouched. Output declares its print condition (FOGRA39, FOGRA51 or FOGRA52).
 - **Images:** PNG/JPG to 8-bit CMYK TIFF (Deflate) or CMYK JPG. Embedded colour profiles (e.g. Display P3) are honoured.
 - **Preview:** side-by-side original and an on-screen simulation of the print.
 
@@ -22,11 +22,13 @@ network connections, and it works offline (even opened as a local file).
   including offline JPEG 2000 and JBIG2 decoders. Text and spot colours become pixels. Check the appearance
   and validate with the print shop before production. Limits are 24 megapixels per page and 100 per file.
 - The profile for the chosen paper is embedded in PDF, JPG and TIFF output, and PDF/X works without loading one.
-- Files prepared for FOGRA39 (the older coated standard) need that profile: load it in Print options.
+- Coated paper uses FOGRA39 by default. Tick **Use FOGRA51 for coated paper** in Print options if your printer asks
+  for the newer standard. Uncoated paper uses FOGRA52.
 
 ## How the colour conversion works
-- The two output profiles in `src/profiles/` are this project's own. `build/make_profiles.py` builds them from
-  Fogra's characterisation data (1617 measured ink mixes per paper): FOGRA51 for coated, FOGRA52 for uncoated.
+- The three output profiles in `src/profiles/` are this project's own. `build/make_profiles.py` builds them from
+  Fogra's characterisation data (1617 measured ink mixes per paper): FOGRA39 and FOGRA51 for coated, FOGRA52 for
+  uncoated.
   No third-party profile is used. An ink solver picks C, M, Y and K for a whole grid of colours at once, weighing
   visible error, hue, richness, a smooth black curve, clean gradients and the ink limit (300% coated, 280% uncoated).
 - `build/make_luts.py` turns them into the browser's lookup tables, and writes Little CMS reference values for tests.

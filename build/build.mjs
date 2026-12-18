@@ -11,7 +11,7 @@ const libs = {
   pdfjs: 'node_modules/pdfjs-dist/build/pdf.min.mjs',
   pdfjsworker: 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs',
   jpegdec: 'node_modules/pdfjs-dist/image_decoders/pdf.image_decoders.min.mjs',
-  color: 'src/color.js', 'luts-coated': 'src/luts/coated.js', 'luts-uncoated': 'src/luts/uncoated.js',
+  color: 'src/color.js', 'luts-coated': 'src/luts/coated.js', 'luts-coated51': 'src/luts/coated51.js', 'luts-uncoated': 'src/luts/uncoated.js',
   content: 'src/pdf/content.js', streams: 'src/pdf/streams.js', jpeg: 'src/jpeg.js', convert: 'src/pdf/convert.js', image: 'src/image.js',
   lcms: 'src/vendor/lcms/lcms.min.js', profile: 'src/profile.js', flat: 'src/pdf/flat.js', worker: 'src/worker.js', preflight: 'src/preflight.js',
 };
@@ -32,7 +32,7 @@ const notices = ['src/vendor/lcms/LICENSE.md','src/vendor/lcms/LICENSE-lcms.txt'
   ...['JBIG2','OPENJPEG','PDFJS_JBIG2','PDFJS_OPENJPEG'].map(id=>'node_modules/pdfjs-dist/wasm/LICENSE_'+id)];
 tags += '<script type="text/plain" id="component-licenses">'+escape(notices.map(read).join('\n'))+'</script>\n';
 // This project's own output profiles, each paired with the lookup table generated from it.
-for (const id of ['coated', 'uncoated']) {
+for (const id of ['coated', 'coated51', 'uncoated']) {
   const data = fs.readFileSync(path.join(root, 'src/profiles', id + '.icc'));
   if (!read(`src/luts/${id}.js`).includes(createHash('sha256').update(data).digest('hex')))
     throw Error(`src/luts/${id}.js does not match src/profiles/${id}.icc. Run npm run profiles.`);

@@ -1,7 +1,7 @@
 const C = require('./load.cjs'), fs = require('fs'), path = require('path');
 let fail = 0;
 const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!ok) fail++; };
-for (const id of ['coated', 'uncoated']) {
+for (const id of ['coated', 'coated51', 'uncoated']) {
   const p = C.profile(id), v = JSON.parse(fs.readFileSync(path.join(__dirname, 'vectors', id + '.json')));
   // 1. sRGB -> CMYK vs lcms, judged by printed colour (Lab) difference, not raw numbers
   let maxCh = 0, dEs = [];

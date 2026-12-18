@@ -84,6 +84,13 @@ check('print side differs from screen side', diff > 0.5, 'mean diff ' + diff.toF
 await ev("document.querySelector('#view [data-v=print]').click()");
 check('In print mode hides handle', await ev("document.querySelector('#sheet').dataset.mode==='print' && getComputedStyle(document.querySelector('#handle')).display==='none'"));
 await ev("document.querySelector('#view [data-v=compare]').click()");
+// coated standard: FOGRA39 by default, FOGRA51 from Print options, and back
+check('coated starts on FOGRA39', (await ev("document.querySelector('#paperNote').textContent")) === 'FOGRA39');
+await ev("document.querySelector('#fogra51').click()");
+check('FOGRA51 reconverts', /ready|working/.test(await statuses()));
+check('converted on FOGRA51', (await waitAll()) === 'done,done' && (await ev("document.querySelector('#paperNote').textContent")) === 'FOGRA51' && (await ev("document.querySelector('#paper [data-v=coated]').getAttribute('aria-pressed')")) === 'true');
+await ev("document.querySelector('#fogra51').click()");
+check('back on FOGRA39', (await waitAll()) === 'done,done' && (await ev("document.querySelector('#paperNote').textContent")) === 'FOGRA39');
 // paper switch: everything reconverts
 await ev("document.querySelector('#paper [data-v=uncoated]').click()");
 const mid = await statuses();
