@@ -100,7 +100,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
     var u16 = function (a) { var b = new Uint8Array(a.length * 2); a.forEach(function (v, i) { b[2 * i] = v & 255; b[2 * i + 1] = v >> 8; }); return b; };
     var u32 = function (a) { var b = new Uint8Array(a.length * 4); a.forEach(function (v, i) { b[4 * i] = v & 255; b[4 * i + 1] = (v >> 8) & 255; b[4 * i + 2] = (v >> 16) & 255; b[4 * i + 3] = (v >>> 24) & 255; }); return b; };
     var bpsAt = alloc(u16([8, 8, 8, 8])), xresAt = alloc(u32([dpi, 1])), yresAt = alloc(u32([dpi, 1]));
-    var swAt = alloc(new TextEncoder().encode('CMYK Converter\0'));
+    var swAt = alloc(new TextEncoder().encode('Presstint\0'));
     var countsAt = nStrips > 1 ? alloc(u32(strips.map(function (s) { return s.length; }))) : 0;
     var offsAt = nStrips > 1 ? alloc(new Uint8Array(nStrips * 4)) : 0;
     var profileAt = icc && alloc(icc), stripOffs = [];

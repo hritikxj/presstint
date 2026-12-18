@@ -27,11 +27,11 @@ DATA_SHA = '4d20d72b4f6ffa07e7e3e3bb301c8b2d18b0ac1af06940f78b3126527cc8f0b1'
 # tint: how far from neutral the deepest black may go. look: solver weights (see solve), chosen by comparing
 # accuracy, vividness, hue, detail, smoothness and ink use together.
 PROFILES = [
-    dict(id='coated', data='FOGRA39', tac=3.0, tint=0.3, name='CMYK Converter Coated r3 (FOGRA39)',
+    dict(id='coated', data='FOGRA39', tac=3.0, tint=0.3, name='Presstint Coated r3 (FOGRA39)',
          look=dict(hue=1.4, chroma=0.7)),
-    dict(id='coated51', data='FOGRA51', tac=3.0, tint=0.3, name='CMYK Converter Coated r3 (FOGRA51)',
+    dict(id='coated51', data='FOGRA51', tac=3.0, tint=0.3, name='Presstint Coated r3 (FOGRA51)',
          look=dict(hue=1.4, chroma=0.7)),
-    dict(id='uncoated', data='FOGRA52', tac=2.8, tint=2.8, name='CMYK Converter Uncoated r3 (FOGRA52)',
+    dict(id='uncoated', data='FOGRA52', tac=2.8, tint=2.8, name='Presstint Uncoated r3 (FOGRA52)',
          look=dict(hue=1.4, chroma=0.6, deep=3)),
 ]
 COPYRIGHT = 'Copyright 2026 Hritik Jasnani. MIT License. May be used, embedded and shared freely.'

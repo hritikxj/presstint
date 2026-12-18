@@ -7,8 +7,8 @@ CMYK.flatPdf = async function(source,p,report,opts) {
   const id = PDFHexString.of(Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join(''));
   ctx.trailerInfo.ID = ctx.obj([id,id]);
   out.setTitle('CMYK print copy');
-  out.setCreator('CMYK Converter');
-  out.setProducer('CMYK Converter');
+  out.setCreator('Presstint');
+  out.setProducer('Presstint');
   out.setCreationDate(new Date()); out.setModificationDate(new Date());
   const info = ctx.lookup(ctx.trailerInfo.Info), name = key => PDFName.of(key);
   info.set(name('GTS_PDFXVersion'), PDFString.of('PDF/X-1:2001'));

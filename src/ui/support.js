@@ -1,6 +1,6 @@
 // ---- Settings: change these for each app ----
 const SUPPORT = {
-  appName: "CMYK Converter",
+  appName: "Presstint",
   upiId: "hritikjas@ybl",                               // where UPI tips go (visible to everyone)
   payeeName: "Hritik Jasnani",                          // name sent to the UPI app
   note: "", // Optional payment note override. Defaults to the tool name plus "coffee".

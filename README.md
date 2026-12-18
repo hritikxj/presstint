@@ -1,4 +1,4 @@
-# CMYK Converter
+# Presstint
 
 Convert RGB PDFs (for example Figma exports) and PNG/JPG images into print-ready CMYK, **entirely in the browser**.
 Files never leave the user's computer: the page has no server component, a Content Security Policy blocks all

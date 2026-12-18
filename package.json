@@ -1,5 +1,5 @@
 {
-  "name": "cmyk-converter",
+  "name": "presstint",
   "version": "0.1.0",
   "description": "Convert RGB PDFs and images to print-ready CMYK, entirely in the browser.",
   "scripts": {

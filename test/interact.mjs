@@ -63,7 +63,7 @@ check('support stays in the same header position', await coffeePosition() === in
 check('support clears the inspector', await ev("document.querySelector('#tip-link').getBoundingClientRect().bottom < document.querySelector('.insp').getBoundingClientRect().top"));
 // The support panel works offline without navigating to a payment provider.
 await ev("document.querySelector('#tip-link').click(); document.querySelector('#tab-upi').click()");
-check('support opens over the proof', await ev("document.querySelector('#support-dialog').open && document.querySelector('[data-support=app]').textContent === 'CMYK Converter'"));
+check('support opens over the proof', await ev("document.querySelector('#support-dialog').open && document.querySelector('[data-support=app]').textContent === 'Presstint'"));
 const qr = await ev("document.querySelector('#upi-qr path').getAttribute('d')");
 await ev("document.querySelector('[data-amount=\"50\"]').click()");
 check('changing the amount updates the QR and payment link', qr && qr !== await ev("document.querySelector('#upi-qr path').getAttribute('d')") && await ev("new URL(document.querySelector('#upi-open').href).searchParams.get('am') === '50'"));
