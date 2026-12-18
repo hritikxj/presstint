@@ -7,6 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'wasm-unsafe-eval' 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src blob: data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
 <title>Presstint: RGB to print-ready CMYK, offline</title>
 <style>
 /* Studio: the sheet sits in a room lit by its own colours; controls float on glass. Light and dark follow the system. */
@@ -912,7 +913,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
         </div>
         <div id="pdfOptions" hidden>
           <label><input type="checkbox" id="pdfx" aria-describedby="flatHint"> Export as PDF/X-1a</label>
-          <p id="flatHint">Only if requested by your printer. Each page becomes a 300 dpi image. Text, vectors and spot colours are flattened.</p>
+          <p id="flatHint">Only if requested by your printer. Each page becomes a 300 dpi image (down to 150 dpi for pages larger than A0). Text, vectors and spot colours are flattened.</p>
         </div>
         <div id="coatedOptions">
           <label><input type="checkbox" id="fogra51" aria-describedby="coatedHint"> Use FOGRA51 for coated paper</label>
@@ -1816,6 +1817,15 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
           sub.push(str(b, k, j));
         }
         bi.dict = sub; bi.dataStart = j;
+        // unfiltered data has a known length: skip it, so bytes that happen to read " EI " inside the pixels don't end it
+        var val = function (keys) { for (var q = 0; q + 1 < sub.length; q += 2) if (keys.indexOf(sub[q]) >= 0) return sub[q + 1]; return null; };
+        var csv = val(['/CS', '/ColorSpace']), comps = { '/G': 1, '/DeviceGray': 1, '/RGB': 3, '/DeviceRGB': 3, '/CMYK': 4, '/DeviceCMYK': 4, '/I': 1, '/Indexed': 1 }[csv];
+        if (val(['/IM', '/ImageMask']) === 'true') comps = 1;
+        var bw = +val(['/W', '/Width']), bh = +val(['/H', '/Height']), bpc = val(['/IM', '/ImageMask']) === 'true' ? 1 : +(val(['/BPC', '/BitsPerComponent']) || 8);
+        if (!val(['/F', '/Filter']) && comps && bw > 0 && bh > 0 && bpc > 0) {
+          var len = Math.ceil(bw * comps * bpc / 8) * bh, e = j + len;
+          if (e + 2 < n + 1 && e <= n) { while (e < n && WS[b[e]]) e++; if (b[e] === 69 && b[e + 1] === 73) j = j + len; }
+        }
         // data ends at whitespace + EI + whitespace/end
         while (j < n && !(WS[b[j]] && b[j + 1] === 69 && b[j + 2] === 73 && (j + 3 >= n || WS[b[j + 3]] || DELIM[b[j + 3]]))) j++;
         bi.dataEnd = j; i = Math.min(n, j + 3); bi.end = i;
@@ -1856,9 +1866,9 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
 
   function nameOf(obj) { return obj && obj.constructor && obj.constructor.name === 'PDFName' ? obj.asString() : null; }
   function filters(dict) {
-    var f = dict.get(L().PDFName.of('Filter'));
+    var f = dict.lookup(L().PDFName.of('Filter'));
     if (!f) return [];
-    if (f instanceof L().PDFArray) return f.asArray().map(function (x) { return x.asString(); });
+    if (f instanceof L().PDFArray) return f.asArray().map(function (x) { return dict.context.lookup(x).asString(); });
     return [f.asString()];
   }
 
@@ -1906,8 +1916,11 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
     }
     if (!fl.length) return stream.contents;
     var data = lib.decodePDFRawStream(stream).decode();
-    var parms = stream.dict.get(lib.PDFName.of('DecodeParms'));
-    if (parms instanceof lib.PDFArray) parms = parms.get(0);
+    var parms = stream.dict.lookup(lib.PDFName.of('DecodeParms'));
+    if (parms instanceof lib.PDFArray) {               // one entry per filter: the predictor belongs to Flate or LZW
+      var at = -1; fl.forEach(function (f, k) { if (f === '/FlateDecode' || f === '/Fl' || f === '/LZWDecode' || f === '/LZW') at = k; });
+      parms = at >= 0 && at < parms.size() ? stream.dict.context.lookup(parms.get(at)) : null;
+    }
     if (parms && parms instanceof lib.PDFDict) data = unpredict(data, parms);
     return data;
   }
@@ -2135,13 +2148,13 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
         if (n !== 3) return n === 4 ? { kind: 'cmyk', n: 4 } : { kind: 'gray', n: 1 };
         return { kind: 'rgb', n: 3, icc: true, src: sourceProfile(doc, cs.get(1)) };
       }
-      if (fam === '/CalRGB') return { kind: 'rgb', n: 3 };
+      if (fam === '/CalRGB') return { kind: 'rgb', n: 3, src: calRgb(doc, cs.get(1)) };
       if (fam === '/CalGray') return { kind: 'gray', n: 1 };
       if (fam === '/Lab') return { kind: 'lab', n: 3, range: rangeOf(doc, cs) };
       if (fam === '/Indexed' || fam === '/I') return { kind: 'indexed', n: 1, base: classify(doc, cs.get(1)), arr: cs };
-      if (fam === '/Pattern') return { kind: 'pattern', n: 0, base: cs.size() > 1 ? classify(doc, cs.get(1)) : null };
-      if (fam === '/Separation') return { kind: 'spot', n: 1, alt: classify(doc, cs.get(2)) };
-      if (fam === '/DeviceN') return { kind: 'spot', n: doc.context.lookup(cs.get(1)).size(), alt: classify(doc, cs.get(2)) };
+      if (fam === '/Pattern') return { kind: 'pattern', n: 0, base: cs.size() > 1 ? classify(doc, cs.get(1)) : null, arr: cs };
+      if (fam === '/Separation') return { kind: 'spot', n: 1, alt: classify(doc, cs.get(2)), arr: cs };
+      if (fam === '/DeviceN') return { kind: 'spot', n: doc.context.lookup(cs.get(1)).size(), alt: classify(doc, cs.get(2)), arr: cs };
     }
     return { kind: 'unknown', n: 0 };
   }
@@ -2156,6 +2169,129 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
     profCache.set(st, res);
     return res;
   }
+  /* CalRGB: gamma + matrix to XYZ under its own white, adapted to D50 (Bradford), with the same toSrgb/toLab
+   * interface as an embedded ICC profile. Plain sRGB-like CalRGB still converts correctly through this path. */
+  var BR = [[0.8951, 0.2664, -0.1614], [-0.7502, 1.7135, 0.0367], [0.0389, -0.0685, 1.0296]];
+  var BRI = [[0.9869929, -0.1470543, 0.1599627], [0.4323053, 0.5183603, 0.0492912], [-0.0085287, 0.0400428, 0.9684867]];
+  var D50W = [0.9642, 1, 0.8249], XYZ2SRGB = [[3.1338561, -1.6168667, -0.4906146], [-0.9787684, 1.9161415, 0.0334540], [0.0719453, -0.2289914, 1.4052427]];
+  function mv(m, v) { return [m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2], m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2], m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2]]; }
+  function calRgb(doc, ref) {
+    var d = doc.context.lookup(ref), num = function (k, def) { var v = d && d.get(N(k)); return v ? doc.context.lookup(v).asArray().map(function (x) { return x.asNumber(); }) : def; };
+    var wp = num('WhitePoint', [0.9505, 1, 1.089]), g = num('Gamma', [1, 1, 1]), m = num('Matrix', [1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    var sw = mv(BR, wp), dw = mv(BR, D50W), adapt = function (X) { var c = mv(BR, X); return mv(BRI, [c[0] * dw[0] / sw[0], c[1] * dw[1] / sw[1], c[2] * dw[2] / sw[2]]); };
+    var xyz = function (R, G, B) { var a = Math.pow(R / 255, g[0]), b = Math.pow(G / 255, g[1]), c = Math.pow(B / 255, g[2]);
+      return adapt([m[0] * a + m[3] * b + m[6] * c, m[1] * a + m[4] * b + m[7] * c, m[2] * a + m[5] * b + m[8] * c]); };
+    var f = function (t) { return t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116; };
+    return {
+      name: 'CalRGB', supported: true, isSrgb: false,
+      toSrgb: function (R, G, B, out) { var X = xyz(R, G, B); out = out || [0, 0, 0];
+        for (var k = 0; k < 3; k++) { var v = mv(XYZ2SRGB, X)[k]; v = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(Math.max(v, 0), 1 / 2.4) - 0.055; out[k] = Math.max(0, Math.min(255, v * 255)); }
+        return out; },
+      toLab: function (R, G, B) { var X = xyz(R, G, B), fx = f(X[0] / D50W[0]), fy = f(X[1]), fz = f(X[2] / D50W[2]); return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)]; }
+    };
+  }
+
+  /* PDF functions (types 0, 2, 3, 4), any number of inputs, as JS: f(inputs) -> outputs */
+  function psProgram(text) {
+    var toks = text.replace(/%[^\n\r]*/g, ' ').match(/[{}]|[^\s{}]+/g) || [], at = 0;
+    function block() { var out = []; while (at < toks.length) { var t = toks[at++]; if (t === '{') out.push(block()); else if (t === '}') return out; else out.push(isNaN(+t) ? t : +t); } return out; }
+    var b = block(); return b.length === 1 && Array.isArray(b[0]) ? b[0] : b;
+  }
+  function psRun(code, stack) {
+    for (var i = 0; i < code.length; i++) {
+      var t = code[i];
+      if (typeof t === 'number' || Array.isArray(t)) { stack.push(t); continue; }
+      var a, b, c;
+      switch (t) {
+        case 'true': stack.push(true); break; case 'false': stack.push(false); break;
+        case 'add': b = stack.pop(); a = stack.pop(); stack.push(a + b); break;
+        case 'sub': b = stack.pop(); a = stack.pop(); stack.push(a - b); break;
+        case 'mul': b = stack.pop(); a = stack.pop(); stack.push(a * b); break;
+        case 'div': b = stack.pop(); a = stack.pop(); stack.push(b === 0 ? 0 : a / b); break;
+        case 'idiv': b = stack.pop(); a = stack.pop(); stack.push(b === 0 ? 0 : Math.trunc(a / b)); break;
+        case 'mod': b = stack.pop(); a = stack.pop(); stack.push(b === 0 ? 0 : a % b); break;
+        case 'neg': stack.push(-stack.pop()); break; case 'abs': stack.push(Math.abs(stack.pop())); break;
+        case 'ceiling': stack.push(Math.ceil(stack.pop())); break; case 'floor': stack.push(Math.floor(stack.pop())); break;
+        case 'round': stack.push(Math.floor(stack.pop() + 0.5)); break; case 'truncate': stack.push(Math.trunc(stack.pop())); break;
+        case 'sqrt': stack.push(Math.sqrt(Math.max(0, stack.pop()))); break;
+        case 'sin': stack.push(Math.sin(stack.pop() * Math.PI / 180)); break; case 'cos': stack.push(Math.cos(stack.pop() * Math.PI / 180)); break;
+        case 'atan': b = stack.pop(); a = stack.pop(); c = Math.atan2(a, b) * 180 / Math.PI; stack.push(c < 0 ? c + 360 : c); break;
+        case 'exp': b = stack.pop(); a = stack.pop(); stack.push(Math.pow(a, b)); break;
+        case 'ln': stack.push(Math.log(stack.pop())); break; case 'log': stack.push(Math.log10(stack.pop())); break;
+        case 'cvi': stack.push(Math.trunc(stack.pop())); break; case 'cvr': break;
+        case 'eq': b = stack.pop(); a = stack.pop(); stack.push(a === b); break; case 'ne': b = stack.pop(); a = stack.pop(); stack.push(a !== b); break;
+        case 'gt': b = stack.pop(); a = stack.pop(); stack.push(a > b); break; case 'ge': b = stack.pop(); a = stack.pop(); stack.push(a >= b); break;
+        case 'lt': b = stack.pop(); a = stack.pop(); stack.push(a < b); break; case 'le': b = stack.pop(); a = stack.pop(); stack.push(a <= b); break;
+        case 'and': b = stack.pop(); a = stack.pop(); stack.push(typeof a === 'boolean' ? a && b : a & b); break;
+        case 'or': b = stack.pop(); a = stack.pop(); stack.push(typeof a === 'boolean' ? a || b : a | b); break;
+        case 'xor': b = stack.pop(); a = stack.pop(); stack.push(typeof a === 'boolean' ? a !== b : a ^ b); break;
+        case 'not': a = stack.pop(); stack.push(typeof a === 'boolean' ? !a : ~a); break;
+        case 'bitshift': b = stack.pop(); a = stack.pop(); stack.push(b >= 0 ? a << b : a >> -b); break;
+        case 'dup': stack.push(stack[stack.length - 1]); break; case 'pop': stack.pop(); break;
+        case 'exch': b = stack.pop(); a = stack.pop(); stack.push(b, a); break;
+        case 'copy': a = stack.pop(); if (a > 0) stack.push.apply(stack, stack.slice(-a)); break;
+        case 'index': a = stack.pop(); stack.push(stack[stack.length - 1 - a]); break;
+        case 'roll': b = stack.pop(); a = stack.pop(); if (a > 0) { var part = stack.splice(stack.length - a, a); b = ((b % a) + a) % a; stack.push.apply(stack, part.slice(a - b).concat(part.slice(0, a - b))); } break;
+        case 'if': b = stack.pop(); a = stack.pop(); if (a) psRun(b, stack); break;
+        case 'ifelse': c = stack.pop(); b = stack.pop(); a = stack.pop(); psRun(a ? b : c, stack); break;
+        default: throw new Error('PostScript operator ' + t);
+      }
+    }
+    return stack;
+  }
+  function pdfFunction(doc, fn) {
+    var f = doc.context.lookup(fn); if (!f) return null;
+    if (f instanceof L().PDFArray) {          // one function per output
+      var parts = f.asArray().map(function (x) { return pdfFunction(doc, x); });
+      if (parts.some(function (x) { return !x; })) return null;
+      return { nIn: parts[0].nIn, nOut: parts.length, domain: parts[0].domain, eval: function (x) { return parts.map(function (q) { return q.eval(x)[0]; }); } };
+    }
+    var fd = f.dict || f, num = function (k, d) { var v = fd.get(N(k)); return v === undefined ? d : doc.context.lookup(v); };
+    var arr = function (k, d) { var v = num(k); return v ? v.asArray().map(function (x) { return x.asNumber(); }) : d; };
+    var type = num('FunctionType').asNumber(), domain = arr('Domain', [0, 1]), range = arr('Range', null), nIn = domain.length / 2;
+    var clip = function (x) { return x.map(function (v, k) { return Math.max(domain[2 * k], Math.min(domain[2 * k + 1], v)); }); };
+    var clipOut = function (y) { return range ? y.map(function (v, k) { return Math.max(range[2 * k], Math.min(range[2 * k + 1], v)); }) : y; };
+    if (type === 2) {
+      var c0 = arr('C0', [0]), c1 = arr('C1', [1]), ex = num('N').asNumber();
+      return { nIn: 1, nOut: c0.length, domain: domain, eval: function (x) { var t = Math.pow(Math.max(0, clip(x)[0]), ex); return clipOut(c0.map(function (_, k) { return c0[k] + t * (c1[k] - c0[k]); })); } };
+    }
+    if (type === 3) {
+      var fns = num('Functions').asArray().map(function (x) { return pdfFunction(doc, x); }), bounds = arr('Bounds', []), enc = arr('Encode', null);
+      if (fns.some(function (x) { return !x; })) return null;
+      return { nIn: 1, nOut: fns[0].nOut, domain: domain, eval: function (x) {
+        var t = clip(x)[0], k = 0; while (k < bounds.length && t >= bounds[k]) k++;
+        var lo = k ? bounds[k - 1] : domain[0], hi = k < bounds.length ? bounds[k] : domain[1], e0 = enc ? enc[2 * k] : 0, e1 = enc ? enc[2 * k + 1] : 1;
+        return clipOut(fns[k].eval([hi > lo ? e0 + (t - lo) * (e1 - e0) / (hi - lo) : e0])); } };
+    }
+    if (type === 0) {
+      var size = arr('Size'), bps = num('BitsPerSample').asNumber(), nOut = range.length / 2, encode = arr('Encode', null), decode = arr('Decode', range);
+      var data = C.streams.decode(f), max = Math.pow(2, bps) - 1, total = size.reduce(function (a, b) { return a * b; }, 1);
+      if ([1, 2, 4, 8, 12, 16, 24, 32].indexOf(bps) < 0 || data.length * 8 < total * nOut * bps) return null;
+      var sample = function (i) { var bit = i * bps, v = 0; for (var q = 0; q < bps; q++) { var p = bit + q; v = v * 2 + ((data[p >> 3] >> (7 - (p & 7))) & 1); } return v; };
+      return { nIn: nIn, nOut: nOut, domain: domain, eval: function (x) {
+        x = clip(x);
+        var e = x.map(function (v, k) { var e0 = encode ? encode[2 * k] : 0, e1 = encode ? encode[2 * k + 1] : size[k] - 1;
+          return Math.max(0, Math.min(size[k] - 1, e0 + (v - domain[2 * k]) * (e1 - e0) / ((domain[2 * k + 1] - domain[2 * k]) || 1))); });
+        var out = new Array(nOut).fill(0);
+        for (var corner = 0; corner < (1 << nIn); corner++) {          // multilinear interpolation
+          var w = 1, idx = 0, stride = 1;
+          for (var k = 0; k < nIn; k++) {
+            var i0 = Math.min(Math.floor(e[k]), size[k] - 1), fr = e[k] - i0, hiBit = (corner >> k) & 1, ik = Math.min(size[k] - 1, i0 + hiBit);
+            w *= hiBit ? fr : 1 - fr; idx += ik * stride; stride *= size[k];
+          }
+          if (w) for (var o = 0; o < nOut; o++) out[o] += w * sample(idx * nOut + o);
+        }
+        return clipOut(out.map(function (v, o) { return decode[2 * o] + v / max * (decode[2 * o + 1] - decode[2 * o]); })); } };
+    }
+    if (type === 4) {
+      var code; try { code = psProgram(String.fromCharCode.apply(null, Array.from(C.streams.decode(f)))); } catch (e) { return null; }
+      var nOut4 = range.length / 2;
+      return { nIn: nIn, nOut: nOut4, domain: domain, eval: function (x) {
+        try { var st = psRun(code, clip(x).slice()); return clipOut(st.slice(-nOut4).map(Number)); } catch (e) { return new Array(nOut4).fill(0); } } };
+    }
+    return null;
+  }
+
   function rangeOf(doc, cs) {
     var d = doc.context.lookup(cs.get(1)), r = d && d.get(N('Range'));
     return r ? doc.context.lookup(r).asArray().map(function (x) { return x.asNumber(); }) : [-100, 100, -100, 100];
@@ -2249,6 +2385,22 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
 
     /* -- content stream conversion -- */
     var usageCache = {};
+    function convertMask(ref, res) {          // luminosity = 0.30 R + 0.59 G + 0.11 B for an RGB mask group (PDF 11.5.3)
+      var obj = doc.context.lookup(ref); if (!obj || !obj.dict) return;
+      var data = C.streams.decode(obj), ops = C.content.tokenize(data), edits = [], fill = false, stroke = false;
+      var lum = function (a) { return C.content.fmt(0.3 * a[0].v + 0.59 * a[1].v + 0.11 * a[2].v); };
+      ops.forEach(function (o) {
+        var a = o.args, nums = a.filter(function (t) { return t.t === 'num'; });
+        if ((o.op === 'rg' || o.op === 'RG') && nums.length === 3) edits.push({ start: o.start, end: o.end, text: lum(nums) + (o.op === 'rg' ? ' g' : ' G') });
+        else if ((o.op === 'cs' || o.op === 'CS') && a[0]) {
+          var k = /^Device(RGB|CMYK|Gray)$|^Pattern$/.test(a[0].v) ? classify(doc, N(a[0].v)) : classify(doc, lookupRes(doc, res, 'ColorSpace', a[0].v) || N(a[0].v));
+          var rgb = k.kind === 'rgb'; if (o.op === 'cs') fill = rgb; else stroke = rgb;
+          if (rgb) edits.push({ start: o.start, end: o.end, text: '/DeviceGray ' + o.op });
+        } else if (/^(sc|scn|SC|SCN)$/.test(o.op) && nums.length === 3 && (/^s/.test(o.op) ? fill : stroke) && a.length === 3) edits.push({ start: o.start, end: o.end, text: lum(nums) + ' ' + o.op });
+        else if (o.op === 'Do' || o.op === 'sh' || o.op === 'BI') { var xo = o.op === 'Do' && doc.context.lookup(lookupRes(doc, res, 'XObject', a[0].v)); if (o.op !== 'Do' || (xo && xo.dict && xo.dict.get(N('Subtype')).asString() === '/Form')) rep.maskComplex = true; }
+      });
+      if (edits.length) C.streams.replace(doc, ref, obj, C.content.splice(data, edits));
+    }
     function convertContent(ref, res, initFill, initStroke) {
       var obj = doc.context.lookup(ref);
       if (!obj || !obj.dict) return;
@@ -2267,7 +2419,10 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
             var nm = a[0] && a[0].v, cs = (nm === 'DeviceRGB' || nm === 'DeviceCMYK' || nm === 'DeviceGray' || nm === 'Pattern')
               ? classify(doc, N(nm)) : classify(doc, lookupRes(doc, res, 'ColorSpace', nm) || N(nm));
             if (cs.kind === 'indexed') convertIndexed(cs);
-            if (cs.kind === 'spot') { rep.spotsKept++; warn('Spot colours (Pantone etc.) were kept as spot colours.'); }
+            if (cs.kind === 'spot') { rep.spotsKept++; warn('Spot colours (Pantone etc.) were kept as spot colours.'); convertSpotAlternate(cs); }
+            if (cs.kind === 'pattern' && cs.base && (cs.base.kind === 'rgb' || cs.base.kind === 'lab') && cs.arr) {
+              cs = Object.assign({}, cs, { uncolouredFrom: cs.base }); cs.arr.set(1, N('DeviceCMYK'));   // colours given with scn become CMYK below
+            }
             if (cs.kind === 'unknown') unsup('Unknown colour space "' + nm + '"');
             if (cs.kind === 'rgb' || cs.kind === 'lab') { edits.push({ start: o.start, end: o.end, text: '/DeviceCMYK ' + op }); changed = true; cs = Object.assign({ was: cs.kind }, cs, { kind: cs.kind }); }
             if (op === 'cs') fillCs = cs; else strokeCs = cs;
@@ -2300,7 +2455,13 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
               edits.push({ start: o.start, end: o.end, text: r.cmyk.map(fmt).join(' ') + ' ' + op }); changed = true;
             } else if (kind === 'pattern' && a.length && a[a.length - 1].t === 'name') {
               convertPattern(lookupRes(doc, res, 'Pattern', a[a.length - 1].v), res);
-              if (numArgs.length === 3 && cur.base && cur.base.kind === 'rgb') unsup('Uncoloured patterns with RGB colours');
+              if (numArgs.length === 3 && cur.uncolouredFrom) {          // uncoloured tiling pattern painted in RGB / Lab
+                var pv = numArgs.map(function (t) { return t.v; }), pr;
+                if (cur.uncolouredFrom.kind === 'lab') pr = labFlat(cur.uncolouredFrom, pv, 'area');
+                else if (cur.uncolouredFrom.src) pr = C.flatColourProfiled(p, cur.uncolouredFrom.src, pv[0] * 255, pv[1] * 255, pv[2] * 255, 'area');
+                else pr = C.flatColour(p, pv[0] * 255, pv[1] * 255, pv[2] * 255, 'area');
+                edits.push({ start: o.start, end: o.end, text: pr.cmyk.map(fmt).join(' ') + ' /' + a[a.length - 1].v + ' ' + op }); changed = true;
+              } else if (numArgs.length === 3 && cur.base && cur.base.kind === 'rgb') unsup('Uncoloured patterns with RGB colours');
             }
             break;
           }
@@ -2323,7 +2484,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
             }
             break;
           }
-          case 'BI': { if (convertInline(o, data, edits)) changed = true; break; }
+          case 'BI': { if (convertInline(o, data, edits, res)) changed = true; break; }
         }
       }
       if (changed) C.streams.replace(doc, ref, obj, C.content.splice(data, edits));
@@ -2335,6 +2496,42 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
         var hex = '#' + [r, g, b].map(function (v) { return ('0' + Math.round(v * 255).toString(16)).slice(-2); }).join('');
         if (!rep.nearest.some(function (n) { return n.hex === hex; })) rep.nearest.push({ hex: hex, cmyk: fc.cmyk, dE: fc.dE });
       }
+    }
+    /* one colour in a source colour space -> CMYK bytes (0..255), the way images and gradients are converted */
+    function toCmykBytes(cs, v, out) {
+      out = out || [0, 0, 0, 0];
+      if (cs.kind === 'lab') {
+        var t = C.bpcTarget(p, v), rgb0 = C.labToSrgb(t[0], t[1], t[2]);
+        var nr = C.nearestPrintable(p, t, C.rgbToCmyk(p, rgb0[0], rgb0[1], rgb0[2]));
+        for (var k = 0; k < 4; k++) out[k] = Math.round(nr[k]); return out;
+      }
+      var rgb = [v[0] * 255, v[1] * 255, v[2] * 255].map(function (x) { return Math.max(0, Math.min(255, x)); });
+      if (cs.src) rgb = cs.src.toSrgb(rgb[0], rgb[1], rgb[2]);
+      if (C.isNeutral(rgb[0], rgb[1], rgb[2])) { var g = Math.round((rgb[0] + rgb[1] + rgb[2]) / 3) * 4; for (var q = 0; q < 4; q++) out[q] = p.grey[g + q]; return out; }
+      C.rgbToCmyk(p, rgb[0], rgb[1], rgb[2], out); for (var z = 0; z < 4; z++) out[z] = Math.round(out[z]); return out;
+    }
+    /* a function whose outputs are colours in `cs` -> an equivalent sampled function (type 0) giving CMYK */
+    function cmykFunction(fn, cs) {
+      var f = pdfFunction(doc, fn);
+      if (!f || f.nOut !== cs.n || f.nIn < 1 || f.nIn > 4) return null;
+      var S = [64, 33, 17, 9][f.nIn - 1], total = Math.pow(S, f.nIn), samples = new Uint8Array(total * 4), o = [0, 0, 0, 0];
+      for (var i = 0; i < total; i++) {
+        var x = [], rem = i;
+        for (var k = 0; k < f.nIn; k++) { var j = rem % S; rem = (rem - j) / S; x.push(f.domain[2 * k] + (f.domain[2 * k + 1] - f.domain[2 * k]) * j / (S - 1)); }
+        toCmykBytes(cs, f.eval(x), o); samples.set(o, i * 4);
+      }
+      rep.ink = Math.max(rep.ink, C.peakInk(samples));
+      return doc.context.register(doc.context.flateStream(samples, { FunctionType: 0, Domain: f.domain, Range: [0, 1, 0, 1, 0, 1, 0, 1],
+        Size: new Array(f.nIn).fill(S), BitsPerSample: 8 }));
+    }
+    /* spot colours (Separation / DeviceN) keep their inks; only an RGB or Lab fallback becomes CMYK */
+    var doneSpot = new Set();
+    function convertSpotAlternate(cs) {
+      if (!cs.arr || !cs.alt || (cs.alt.kind !== 'rgb' && cs.alt.kind !== 'lab')) return;
+      var key = cs.arr.toString(); if (doneSpot.has(key)) return; doneSpot.add(key);
+      var nf = cmykFunction(cs.arr.get(3), cs.alt);
+      if (!nf) { unsup('Spot colour with an RGB fallback that could not be converted'); return; }
+      cs.arr.set(2, N('DeviceCMYK')); cs.arr.set(3, nf);
     }
     function labFlat(cs, v, use) {
       var lab = C.bpcTarget(p, [v[0], v[1], v[2]]), cm = [0, 0, 0, 0];
@@ -2425,80 +2622,63 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
       arr.set(3, doc.context.register(doc.context.flateStream(out)));
     }
 
-    /* Shadings (gradients): convert function outputs / colour stops to CMYK */
+    /* Shadings (gradients): function-based, axial, radial and all mesh types, in RGB, ICC RGB, CalRGB or Lab */
     var doneSh = new Set();
     function convertShading(ref) {
       var sh = doc.context.lookup(ref); if (!sh) return;
-      var key = ref.toString(); if (doneSh.has(key)) return; doneSh.add(key);
+      if (doneSh.has(sh)) return; doneSh.add(sh);
       var d = sh.dict || sh, cs = classify(doc, d.get(N('ColorSpace')));
-      if (cs.kind !== 'rgb') { if (cs.kind === 'lab' || cs.kind === 'indexed') unsup('Gradients in ' + cs.kind + ' colour'); return; }
-      var type = d.get(N('ShadingType')).asNumber();
-      if (type >= 4) { unsup('Mesh gradients (shading type ' + type + ')'); return; }
-      var fn = d.get(N('Function'));
-      if (!fn) { unsup('Gradient without function'); return; }
-      var nf = convertFunction(fn, cs.src);
-      if (!nf) { unsup('Gradient function type not supported'); return; }
-      d.set(N('ColorSpace'), N('DeviceCMYK')); d.set(N('Function'), nf);
+      if (cs.kind === 'spot') { convertSpotAlternate(cs); return; }
+      if (cs.kind === 'indexed') { convertIndexed(cs); return; }
+      if (cs.kind !== 'rgb' && cs.kind !== 'lab') return;
+      var type = d.get(N('ShadingType')).asNumber(), fn = d.get(N('Function'));
+      if (type <= 3 || fn) {
+        if (!fn) { unsup('Gradient without function'); return; }
+        var nf = cmykFunction(fn, cs);
+        if (!nf) { unsup('Gradient function that could not be read'); return; }
+        d.set(N('Function'), nf);
+      } else {
+        if (!convertMesh(ref, sh, d, cs, type)) unsup('Mesh gradient (shading type ' + type + ') that could not be read');
+        else rep.shadings++;
+        return;
+      }
+      d.set(N('ColorSpace'), N('DeviceCMYK'));
       if (d.get(N('Background'))) d.delete(N('Background'));
       rep.shadings++;
     }
-    // returns a new function ref/dict producing CMYK, approximated by sampling (type 0, 64 samples)
-    function convertFunction(fn, srcProf) {
-      var f = doc.context.lookup(fn);
-      var channels = f instanceof lib.PDFArray ? f.asArray().map(x=>doc.context.lookup(x)) : null;
-      if (channels && channels.length !== 3) return null;
-      var first = channels ? channels[0] : f, fd = first.dict || first;
-      var dom = doc.context.lookup(fd.get(N('Domain'))).asArray().map(function (x) { return x.asNumber(); });
-      if (dom.length !== 2) return null;
-      var evalRgb;
-      if (channels) {
-        const evaluators = channels.map(fn=>makeEval(fn,1));
-        if (evaluators.some(x=>!x)) return null;
-        evalRgb = t=>evaluators.map(fn=>fn(t)[0]);
-      } else evalRgb = makeEval(f);
-      if (!evalRgb) return null;
-      var S = 64, samples = new Uint8Array(S * 4), o = [0, 0, 0, 0];
-      for (var i = 0; i < S; i++) {
-        var t = dom[0] + (dom[1] - dom[0]) * i / (S - 1), rgb = evalRgb(t).map(function (v) { return Math.max(0, Math.min(1, v)) * 255; });
-        if (srcProf) rgb = srcProf.toSrgb(rgb[0], rgb[1], rgb[2]);
-        if (C.isNeutral(rgb[0], rgb[1], rgb[2])) { var v = Math.round((rgb[0] + rgb[1] + rgb[2]) / 3) * 4; samples.set(p.grey.subarray(v, v + 4), i * 4); }
-        else { C.rgbToCmyk(p, rgb[0], rgb[1], rgb[2], o); for (var k = 0; k < 4; k++) samples[i * 4 + k] = o[k] + .5; }
+    /* mesh gradients (types 4-7) keep their geometry; each vertex colour is converted */
+    function convertMesh(ref, sh, d, cs, type) {
+      if (!sh.dict || !(ref instanceof lib.PDFRef)) return false;
+      var gi = function (k) { var v = d.get(N(k)); return v ? v.asNumber() : 0; };
+      var bc = gi('BitsPerCoordinate'), bk = gi('BitsPerComponent'), bf = type === 5 ? 0 : gi('BitsPerFlag');
+      var dec = doc.context.lookup(d.get(N('Decode'))).asArray().map(function (x) { return x.asNumber(); }), n = cs.n;
+      if (!bc || !bk || dec.length !== 4 + 2 * n) return false;
+      var data = C.streams.decode(sh), pos = 0, bits = data.length * 8;
+      var read = function (nb) { var v = 0; for (var q = 0; q < nb; q++, pos++) v = v * 2 + ((data[pos >> 3] >> (7 - (pos & 7))) & 1); return v; };
+      var outBits = [], put = function (v, nb) { for (var q = nb - 1; q >= 0; q--) outBits.push(Math.floor(v / Math.pow(2, q)) % 2); };
+      var align = function () { pos = Math.ceil(pos / 8) * 8; while (outBits.length % 8) outBits.push(0); };
+      var maxK = Math.pow(2, bk) - 1, o = [0, 0, 0, 0];
+      var colour = function () {
+        var v = []; for (var k = 0; k < n; k++) v.push(dec[4 + 2 * k] + read(bk) / maxK * (dec[5 + 2 * k] - dec[4 + 2 * k]));
+        toCmykBytes(cs, v, o); for (var c = 0; c < 4; c++) put(Math.round(o[c] / 255 * maxK), bk);
+        rep.ink = Math.max(rep.ink, Math.round((o[0] + o[1] + o[2] + o[3]) / 2.55));
+      };
+      var point = function () { put(read(bc), bc); put(read(bc), bc); };
+      while (pos + (bf + 2 * bc + n * bk) <= bits) {
+        if (type === 4 || type === 5) { if (bf) put(read(bf), bf); point(); colour(); }
+        else {
+          var flag = read(bf); put(flag, bf);
+          var pts = type === 6 ? (flag ? 8 : 12) : (flag ? 12 : 16), cols = flag ? 2 : 4;
+          if (pos + pts * 2 * bc + cols * n * bk > bits) break;
+          for (var q = 0; q < pts; q++) point();
+          for (var c2 = 0; c2 < cols; c2++) colour();
+        }
+        align();
       }
-      rep.ink = Math.max(rep.ink,C.peakInk(samples));
-      var st = doc.context.flateStream(samples, {
-        FunctionType: 0, Domain: dom, Range: [0, 1, 0, 1, 0, 1, 0, 1], Size: [S], BitsPerSample: 8, Order: 1 });
-      return doc.context.register(st);
-    }
-    function makeEval(f, count=3) {
-      var fd = f.dict || f, type = fd.get(N('FunctionType')).asNumber();
-      var arr = function (k, d) { var v = fd.get(N(k)); return v ? doc.context.lookup(v).asArray().map(function (x) { return x.asNumber(); }) : d; };
-      if (type === 2) {
-        var c0 = arr('C0', [0]), c1 = arr('C1', [1]), ex = fd.get(N('N')).asNumber();
-        if (c0.length !== count || c1.length !== count) return null;
-        return function (t) { var tt = Math.pow(Math.max(0, t), ex); return c0.map(function (_,k) { return c0[k] + tt * (c1[k] - c0[k]); }); };
-      }
-      if (type === 3) {
-        var fnsArr = doc.context.lookup(fd.get(N('Functions'))).asArray().map(function (r) { return makeEval(doc.context.lookup(r),count); });
-        if (fnsArr.some(function (x) { return !x; })) return null;
-        var dom = arr('Domain'), bounds = arr('Bounds', []), enc = arr('Encode');
-        return function (t) {
-          var k = 0; while (k < bounds.length && t >= bounds[k]) k++;
-          var lo = k ? bounds[k - 1] : dom[0], hi = k < bounds.length ? bounds[k] : dom[1];
-          var e0 = enc[2 * k], e1 = enc[2 * k + 1], u = hi > lo ? e0 + (t - lo) * (e1 - e0) / (hi - lo) : e0;
-          return fnsArr[k](u);
-        };
-      }
-      if (type === 0) {
-        var size = arr('Size'), bps = fd.get(N('BitsPerSample')).asNumber(), rng = arr('Range'), en = arr('Encode', [0, size[0] - 1]), dc = arr('Decode', rng);
-        if (size.length !== 1 || rng.length !== count*2 || bps !== 8) return null;
-        var data = C.streams.decode(f), d0 = arr('Domain');
-        return function (t) {
-          var e = en[0] + (t - d0[0]) * (en[1] - en[0]) / (d0[1] - d0[0]); e = Math.max(0, Math.min(size[0] - 1, e));
-          var i0 = Math.floor(e), i1 = Math.min(size[0] - 1, i0 + 1), fr = e - i0;
-          return Array.from({length:count},function (_,k) { var v = (data[i0 * count + k] * (1 - fr) + data[i1 * count + k] * fr) / 255; return dc[2 * k] + v * (dc[2 * k + 1] - dc[2 * k]); });
-        };
-      }
-      return null;
+      var bytes = new Uint8Array(outBits.length / 8);
+      for (var b = 0; b < bytes.length; b++) { var v = 0; for (var q2 = 0; q2 < 8; q2++) v = v * 2 + outBits[b * 8 + q2]; bytes[b] = v; }
+      C.streams.replace(doc, ref, sh, bytes, { Decode: doc.context.obj(dec.slice(0, 4).concat([0, 1, 0, 1, 0, 1, 0, 1])), ColorSpace: N('DeviceCMYK'), Background: null });
+      return true;
     }
     var donePat = new Set();
     function convertPattern(ref, res) {
@@ -2513,14 +2693,27 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
     }
 
     /* Inline images (BI ... ID ... EI): RGB 8-bit, uncompressed or Flate */
-    function convertInline(o, data, edits) {
+    function convertInline(o, data, edits, res) {
       rep.inlineImages++;
       var dict = {}; for (var i = 0; i + 1 < o.dict.length; i += 2) dict[o.dict[i].replace(/^\//, '')] = o.dict[i + 1];
-      var cs = dict.CS || dict.ColorSpace, f = dict.F || dict.Filter, bpc = +(dict.BPC || dict.BitsPerComponent || 8);
+      var cs = dict.CS || dict.ColorSpace, f = dict.F || dict.Filter, bpc = +(dict.BPC || dict.BitsPerComponent || 8), src = null;
+      if (cs && /^\//.test(cs) && !/^\/(RGB|DeviceRGB|G|DeviceGray|CMYK|DeviceCMYK|I|Indexed)$/.test(cs)) {   // a name from the page's colour spaces
+        var named = lookupRes(doc, res, 'ColorSpace', cs.slice(1)), k = named ? classify(doc, named) : { kind: 'unknown' };
+        if (k.kind === 'gray' || k.kind === 'cmyk') return false;
+        if (k.kind === 'indexed') { convertIndexed(k); return false; }
+        if (k.kind === 'spot') { convertSpotAlternate(k); return false; }
+        if (k.kind !== 'rgb') { unsup('Inline images in colour space ' + cs); return false; }
+        src = k.src || null; cs = '/RGB';
+      }
       if (!cs || !/^\/(RGB|DeviceRGB)$/.test(cs)) { if (cs && !/^\/(G|DeviceGray|CMYK|DeviceCMYK)$/.test(cs)) unsup('Inline images in colour space ' + cs); return false; }
-      if (bpc !== 8 || (f && !/^\/(Fl|FlateDecode)$/.test(f)) || dict.DP || dict.DecodeParms) { unsup('Compressed inline RGB images'); return false; }
+      var FULL = { AHx: 'ASCIIHexDecode', A85: 'ASCII85Decode', LZW: 'LZWDecode', Fl: 'FlateDecode', RL: 'RunLengthDecode' };
+      var chain = f ? (f.charAt(0) === '[' ? f.replace(/[\[\]]/g, ' ').trim().split(/\s+/) : [f]).map(function (x) { x = x.replace(/^\//, ''); return FULL[x] || x; }) : [];
+      var known = ['ASCIIHexDecode', 'ASCII85Decode', 'LZWDecode', 'FlateDecode', 'RunLengthDecode'];
+      if (bpc !== 8 || chain.some(function (x) { return known.indexOf(x) < 0; }) || dict.DP || dict.DecodeParms) { unsup('Compressed inline RGB images'); return false; }
       var raw = data.subarray(o.dataStart, o.dataEnd);
-      if (f) raw = globalThis.pako ? globalThis.pako.inflate(raw) : lib.decodePDFRawStream(lib.PDFRawStream.of(doc.context.obj({ Filter: 'FlateDecode' }), raw)).decode();
+      if (chain.length) raw = lib.decodePDFRawStream(lib.PDFRawStream.of(doc.context.obj({ Filter: chain.map(function (x) { return N(x); }) }), raw)).decode();
+      if (raw.length < (+(dict.W || dict.Width)) * (+(dict.H || dict.Height)) * 3) { unsup('Inline image with missing data'); return false; }
+      if (src) raw = toSrgbPixels(src, raw);
       var conv = C.convertPixels(p, raw, 3).data;
       rep.ink = Math.max(rep.ink, C.peakInk(conv));
       var parts = o.dict.slice(), out = [];
@@ -2561,6 +2754,23 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
       if (fontCp) {
         var fres2 = doc.context.lookup(o.get(N('Resources')));
         doc.context.lookup(fontCp).entries().forEach(function (kv) { convertContent(kv[1], fres2, { kind: 'gray', n: 1, inherited: true }, { kind: 'gray', n: 1, inherited: true }); });
+      }
+    });
+
+    // soft-mask groups: an RGB luminosity group becomes the equivalent grey group (alpha masks need no colour at all)
+    doc.context.enumerateIndirectObjects().forEach(function (pair) {
+      var o = pair[1]; if (!(o && o.dict) || !maskGroups.has(pair[0].toString())) return;
+      var grp = doc.context.lookup(o.dict.get(N('Group'))), k = grp && grp.get(N('CS')) ? classify(doc, grp.get(N('CS'))) : null;
+      convertMask(pair[0], doc.context.lookup(o.dict.get(N('Resources'))));
+      if (k && k.kind === 'rgb') grp.set(N('CS'), N('DeviceGray'));
+    });
+    doc.context.enumerateIndirectObjects().forEach(function (pair) {   // backdrop colours of luminosity masks follow the group
+      var g = pair[1]; if (!(g instanceof lib.PDFDict)) return;
+      var sm = doc.context.lookup(g.get(N('SMask'))); if (!(sm instanceof lib.PDFDict)) return;
+      var bc = doc.context.lookup(sm.get(N('BC'))), G = doc.context.lookup(sm.get(N('G')));
+      var gcs = G && G.dict && doc.context.lookup(G.dict.get(N('Group')));
+      if (bc instanceof lib.PDFArray && bc.size() === 3 && gcs && gcs.get(N('CS')) && gcs.get(N('CS')).toString() === '/DeviceGray') {
+        var b = bc.asArray().map(function (x) { return x.asNumber(); }); sm.set(N('BC'), doc.context.obj([0.3 * b[0] + 0.59 * b[1] + 0.11 * b[2]]));
       }
     });
 
@@ -2668,17 +2878,34 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
       return null;
     }
 
+    /* ---- annotation colours (border, interior, widget background): RGB arrays become CMYK arrays ---- */
+    doc.getPages().forEach(function (page) {
+      var annots = doc.context.lookup(page.node.get(N('Annots'))); if (!(annots instanceof lib.PDFArray)) return;
+      annots.asArray().forEach(function (ar) {
+        var an = doc.context.lookup(ar); if (!(an instanceof lib.PDFDict)) return;
+        var fix = function (dict, key) {
+          var v = doc.context.lookup(dict.get(N(key)));
+          if (!(v instanceof lib.PDFArray) || v.size() !== 3) return;
+          var c = v.asArray().map(function (x) { return x.asNumber() * 255; }), fc = C.flatColour(p, c[0], c[1], c[2], 'text');
+          dict.set(N(key), doc.context.obj(fc.cmyk)); rep.colours++;
+        };
+        fix(an, 'C'); fix(an, 'IC');
+        var mk = doc.context.lookup(an.get(N('MK'))); if (mk instanceof lib.PDFDict) { fix(mk, 'BG'); fix(mk, 'BC'); }
+      });
+    });
+
     /* ---- output intent ---- */
     C.outputIntent(doc,p);
     progress('saving', 0, 1);
     rep.pruned = C.pruneUnused(doc);
-    rep.audit = C.auditPdf(doc);
+    rep.audit = C.auditPdf(doc, maskGroups);
     var au = rep.audit;
     if (au.rgbDrawn) unsup(au.rgbDrawn + ' RGB colour setting(s) are still RGB');
     if (au.rgbSpaces) unsup(au.rgbSpaces + ' RGB colour space selection(s) are still RGB');
     if (au.rgbImages) unsup(au.rgbImages + ' image(s) are still RGB');
     if (au.rgbShadings) unsup(au.rgbShadings + ' gradient(s) are still RGB');
     if (au.rgbInline) unsup(au.rgbInline + ' small inline image(s) are still RGB');
+    if (au.rgbAnnots) unsup(au.rgbAnnots + ' annotation colour(s) are still RGB');
     rep.clean = au.total === 0 && rep.unsupported.length === 0;
     C._warn = null;
     var out = await doc.save({ useObjectStreams: false, addDefaultPage: false });
@@ -2745,13 +2972,24 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
   C.auditPdf = function (doc, maskGroups) {
     var lib = L(), a = { rgbDrawn: 0, rgbImages: 0, rgbShadings: 0, rgbInline: 0, rgbSpaces: 0 };
     var isRgb = function (k) { return k.kind === 'rgb' || k.kind === 'lab' || (k.kind === 'indexed' && k.base && (k.base.kind === 'rgb' || k.base.kind === 'lab')); };
-    doc.context.enumerateIndirectObjects().forEach(function (pair) {
-      var o = pair[1], d = o && (o.dict || (o instanceof lib.PDFDict ? o : null));
-      if (!d) return;
-      var st = d.get(N('Subtype'));
-      if (st && st.asString() === '/Image' && !d.get(N('ImageMask')) && d.get(N('ColorSpace'))) { if (isRgb(classify(doc, d.get(N('ColorSpace'))))) a.rgbImages++; }
-      if (d.get(N('ShadingType')) && d.get(N('ColorSpace')) && isRgb(classify(doc, d.get(N('ColorSpace'))))) a.rgbShadings++;
-    });
+    var spotRgb = function (k) { return k.kind === 'spot' && k.alt && (k.alt.kind === 'rgb' || k.alt.kind === 'lab'); };
+    a.rgbAnnots = 0;
+    // every dictionary, also ones written inline (Figma puts shadings directly inside patterns); mask groups excluded
+    var seenDict = new Set(), stack = [];
+    doc.context.enumerateIndirectObjects().forEach(function (pair) { if (!(maskGroups && maskGroups.has(pair[0].toString()))) stack.push(pair[1]); });
+    while (stack.length) {
+      var o = stack.pop(), d = o && (o.dict || (o instanceof lib.PDFDict ? o : null));
+      if (o instanceof lib.PDFArray) { o.asArray().forEach(function (v) { if (!(v instanceof lib.PDFRef)) stack.push(v); }); continue; }
+      if (!d || seenDict.has(d)) continue; seenDict.add(d);
+      var st = d.get(N('Subtype')), csv = d.get(N('ColorSpace'));
+      if (st && st.asString() === '/Image' && !d.get(N('ImageMask')) && csv) { var ik = classify(doc, csv); if (isRgb(ik) || spotRgb(ik)) a.rgbImages++; }
+      if (d.get(N('ShadingType')) && csv) { var sk = classify(doc, csv); if (isRgb(sk) || spotRgb(sk)) a.rgbShadings++; }
+      if (d.get(N('Type')) && d.get(N('Type')).asString() === '/Annot' || d.get(N('Rect')) && d.get(N('Subtype'))) {
+        ['C', 'IC'].forEach(function (k) { var v = doc.context.lookup(d.get(N(k))); if (v instanceof lib.PDFArray && v.size() === 3) a.rgbAnnots++; });
+      }
+      if (st && st.asString() === '/Form' && maskGroups) continue;
+      d.values().forEach(function (v) { if (!(v instanceof lib.PDFRef)) stack.push(v); });
+    }
     function scan(ref, res) {
       var o = doc.context.lookup(ref); if (!o || !o.dict) return;
       var cur = { f: null, s: null }, stack = [];
@@ -2763,7 +3001,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
           case 'rg': case 'RG': a.rgbDrawn++; break;
           case 'cs': case 'CS': {
             var nm = op.args[0] && op.args[0].v, k = /^Device(RGB|CMYK|Gray)$|^Pattern$/.test(nm) ? classify(doc, N(nm)) : classify(doc, lookupRes(doc, res, 'ColorSpace', nm) || N(nm));
-            if (isRgb(k)) { a.rgbSpaces++; }
+            if (isRgb(k) || spotRgb(k)) { a.rgbSpaces++; }
             if (op.op === 'cs') cur.f = k; else cur.s = k;
             break;
           }
@@ -2773,7 +3011,11 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
             if (n === 3 && !(c && c.kind === 'spot')) a.rgbDrawn++;
             break;
           }
-          case 'BI': { var dct = op.dict.join(' '); if (/\/(CS|ColorSpace)\s*\/(RGB|DeviceRGB)\b/.test(dct)) a.rgbInline++; break; }
+          case 'BI': {
+            var dct = op.dict.join(' '), mcs = dct.match(/\/(?:CS|ColorSpace)\s*\/([^\s\/\[\]<>()]+)/);
+            if (mcs && (/^(RGB|DeviceRGB)$/.test(mcs[1]) || (!/^(G|DeviceGray|CMYK|DeviceCMYK|I|Indexed)$/.test(mcs[1]) && isRgb(classify(doc, lookupRes(doc, res, 'ColorSpace', mcs[1]) || N(mcs[1])))))) a.rgbInline++;
+            break;
+          }
         }
       });
     }
@@ -2791,7 +3033,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
       var st = o.dict.get(N('Subtype')), pt = o.dict.get(N('PatternType'));
       if ((st && st.asString() === '/Form') || (pt && pt.asNumber() === 1)) scan(ref, doc.context.lookup(o.dict.get(N('Resources'))));
     });
-    a.total = a.rgbDrawn + a.rgbImages + a.rgbShadings + a.rgbInline + a.rgbSpaces;
+    a.total = a.rgbDrawn + a.rgbImages + a.rgbShadings + a.rgbInline + a.rgbSpaces + a.rgbAnnots;
     return a;
   };
 })(CMYK);
@@ -2855,7 +3097,18 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
   }
 
   /* decode to RGB (3 channels); transparent areas are flattened onto white paper */
+  function jpegComponents(b) {          // number of colour components in a JPEG's frame header, or 0
+    for (var i = 2; i + 9 < b.length;) {
+      if (b[i] !== 0xFF) { i++; continue; }
+      var m = b[i + 1]; if (m === 0xFF) { i++; continue; }
+      if (m === 0xD8 || (m >= 0xD0 && m <= 0xD7) || m === 0x01) { i += 2; continue; }
+      if ((m >= 0xC0 && m <= 0xCF) && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return b[i + 9];
+      i += 2 + ((b[i + 2] << 8) | b[i + 3]);
+    }
+    return 0;
+  }
   async function decodeToRgb(bytes, mime) {
+    if (isJpeg(bytes) && jpegComponents(bytes) === 4) throw new Error('This JPG is already CMYK.');
     if (typeof createImageBitmap === 'function' && typeof OffscreenCanvas === 'function') {
       var bmp = await createImageBitmap(new Blob([bytes], { type: mime || '' }), { colorSpaceConversion: 'default', premultiplyAlpha: 'none' });
       var cv = new OffscreenCanvas(bmp.width, bmp.height), ctx = cv.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true });
@@ -2898,7 +3151,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
     var u16 = function (a) { var b = new Uint8Array(a.length * 2); a.forEach(function (v, i) { b[2 * i] = v & 255; b[2 * i + 1] = v >> 8; }); return b; };
     var u32 = function (a) { var b = new Uint8Array(a.length * 4); a.forEach(function (v, i) { b[4 * i] = v & 255; b[4 * i + 1] = (v >> 8) & 255; b[4 * i + 2] = (v >> 16) & 255; b[4 * i + 3] = (v >>> 24) & 255; }); return b; };
     var bpsAt = alloc(u16([8, 8, 8, 8])), xresAt = alloc(u32([dpi, 1])), yresAt = alloc(u32([dpi, 1]));
-    var swAt = alloc(new TextEncoder().encode('Presstint\0'));
+    var sw = new TextEncoder().encode('Presstint\0'), swAt = alloc(sw);
     var countsAt = nStrips > 1 ? alloc(u32(strips.map(function (s) { return s.length; }))) : 0;
     var offsAt = nStrips > 1 ? alloc(new Uint8Array(nStrips * 4)) : 0;
     var profileAt = icc && alloc(icc), stripOffs = [];
@@ -2907,7 +3160,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
     T(254, 4, 1, 0); T(256, 4, 1, w); T(257, 4, 1, h); T(258, 3, 4, bpsAt); T(259, 3, 1, 8); T(262, 3, 1, 5);
     T(273, 4, nStrips, nStrips > 1 ? offsAt : stripOffs[0]); T(277, 3, 1, 4); T(278, 4, 1, RPS);
     T(279, 4, nStrips, nStrips > 1 ? countsAt : strips[0].length); T(282, 5, 1, xresAt); T(283, 5, 1, yresAt);
-    T(284, 3, 1, 1); T(296, 3, 1, 2); T(305, 2, 15, swAt); T(317, 3, 1, 2); T(332, 3, 1, 1);
+    T(284, 3, 1, 1); T(296, 3, 1, 2); T(305, 2, sw.length, swAt); T(317, 3, 1, 2); T(332, 3, 1, 1);
     if (icc) T(34675, 7, icc.length, profileAt);
     var out = new Uint8Array(off), dv = new DataView(out.buffer);
     out.set([0x49, 0x49, 42, 0]); dv.setUint32(4, 8, true); dv.setUint16(8, NT, true);
@@ -3036,34 +3289,49 @@ CMYK.flatPdf = async function(source,p,report,opts) {
   info.set(name('GTS_PDFXVersion'), PDFString.of('PDF/X-1:2001'));
   info.set(name('GTS_PDFXConformance'), PDFString.of('PDF/X-1a:2001'));
   info.set(name('Trapped'),name('False'));
-  let total = 0;
+  // Pages are drawn in horizontal strips, so the browser never needs one huge canvas. 300 dpi up to about A0;
+  // bigger pages go down to no less than 150 dpi, the usual resolution for large-format prints seen from a distance.
+  const PAGE_MAX = 150e6, FILE_MAX = 600e6, STRIP = 8e6, MAX_SIDE = 16384;
+  let total = 0, minDpi = 300;
   for (const [i,original] of source.getPages().entries()) {
-    const crop=original.getCropBox(), trim=original.getTrimBox(), bleed=original.getBleedBox();
+    const {crop,trim,bleed}=CMYK.pageBoxes(original);
     const unit=original.node.lookup(name('UserUnit'))?.asNumber() || 1;
     const w=crop.width*unit, h=crop.height*unit;
-    const media=original.getMediaBox();
-    const outside=(a,b)=>a.x<b.x || a.y<b.y || a.x+a.width>b.x+b.width+.001 || a.y+a.height>b.y+b.height+.001;
-    if (report.checks.pages[i].invalid || outside(crop,media) || outside(bleed,crop) ||
-        !(w>=3 && h>=3 && w<=14400 && h<=14400))
+    if (report.checks.pages[i].invalid || !(w>=3 && h>=3 && w<=14400 && h<=14400))
       throw Error('Check the page and bleed boundaries on page '+(i+1)+' before exporting PDF/X.');
-    total+=Math.ceil(w*300/72)*Math.ceil(h*300/72);
-    if (total>100000000) throw Error('Too many pages for a single print copy. Split this PDF into smaller files.');
+    const dpi=Math.floor(Math.min(300, Math.sqrt(PAGE_MAX/(w*h))*72, MAX_SIDE*72/w));
+    if (dpi<150) throw Error('Page '+(i+1)+' is too large for a PDF/X-1a copy. Use regular PDF.');
+    const px=v=>Math.ceil(v*dpi/72-1e-6), pw=px(w), ph=px(h);          // 594 x 300 / 72 is 2475.0000000000005 in floating point
+    total+=pw*ph; minDpi=Math.min(minDpi,dpi);
+    if (total>FILE_MAX) throw Error('Too many pages for a single print copy. Split this PDF into smaller files.');
     opts.onProgress?.('pages',i,report.pages);
-    const {pixels,width,height} = await opts.raster(i+1);
-    if (Math.abs(width-w*300/72)>1 || Math.abs(height-h*300/72)>1 || pixels.byteLength!==width*height*4)
-      throw Error('Could not verify page '+(i+1)+' at print size.');
     const page=out.addPage([w,h]);
     page.setRotation(degrees(original.getRotation().angle));
     const coords=b=>[(b.x-crop.x)*unit,(b.y-crop.y)*unit,b.width*unit,b.height*unit];
     page.setTrimBox(...coords(trim)); page.setBleedBox(...coords(bleed));
-    const {data}=CMYK.convertPixels(p,new Uint8Array(pixels),4);
-    report.ink=Math.max(report.ink,CMYK.peakInk(data));
-    const im=ctx.register(ctx.flateStream(data,{Type:'XObject',Subtype:'Image',Width:width,Height:height,ColorSpace:'DeviceCMYK',BitsPerComponent:8}));
-    page.node.set(name('Resources'),ctx.obj({XObject:{Im:im},ProcSet:['PDF','ImageC']}));
-    page.node.set(name('Contents'),ctx.register(ctx.flateStream('q '+w.toFixed(6)+' 0 0 '+h.toFixed(6)+' 0 0 cm /Im Do Q')));
+    const rows=Math.max(1,Math.floor(STRIP/pw)), xobjects={}, draw=[];
+    // greyscale pages print in black ink only: decide once for the whole page, so strips can't disagree
+    let grey;
+    if (rows<ph) {
+      const pd=Math.min(72,Math.floor(Math.sqrt(4e6/(w*h))*72)), qw=Math.ceil(w*pd/72-1e-6), qh=Math.ceil(h*pd/72-1e-6);
+      const look=await opts.raster(i+1,{dpi:pd,y:0,rows:qh,width:qw,height:qh});
+      grey=CMYK.isGreyscaleImage(new Uint8Array(look.pixels),4);
+    }
+    for (let y=0, k=0; y<ph; y+=rows, k++) {
+      const rh=Math.min(rows,ph-y);
+      const {pixels,width,height}=await opts.raster(i+1,{dpi,y,rows:rh,width:pw,height:ph});
+      if (width!==pw || height!==rh || pixels.byteLength!==width*height*4) throw Error('Could not verify page '+(i+1)+' at print size.');
+      const {data}=CMYK.convertPixels(p,new Uint8Array(pixels),4,grey===undefined?undefined:{grey});
+      report.ink=Math.max(report.ink,CMYK.peakInk(data));
+      xobjects['Im'+k]=ctx.register(ctx.flateStream(data,{Type:'XObject',Subtype:'Image',Width:pw,Height:rh,ColorSpace:'DeviceCMYK',BitsPerComponent:8}));
+      const sh=rh/ph*h, sy=h-(y+rh)/ph*h;
+      draw.push('q '+w.toFixed(6)+' 0 0 '+sh.toFixed(6)+' 0 '+sy.toFixed(6)+' cm /Im'+k+' Do Q');
+    }
+    page.node.set(name('Resources'),ctx.obj({XObject:xobjects,ProcSet:['PDF','ImageC']}));
+    page.node.set(name('Contents'),ctx.register(ctx.flateStream(draw.join('\n'))));
   }
   CMYK.outputIntent(out,p);
-  report.flat=true;
+  report.flat=true; report.flatDpi=minDpi;
   report.audit=CMYK.auditPdf(out);
   report.clean=report.audit.total===0;
   if (!report.clean || !report.pages) throw Error('Could not verify the flattened PDF.');
@@ -3115,17 +3383,17 @@ self.onmessage = async (e) => {
     return;
   }
   if (m.type === 'convert') {
-    await ready;
     const C = self.CMYK;
     const progress = (stage, done, total) => self.postMessage({ type: 'progress', id: m.id, stage, done, total });
     try {
+      await ready;
       const bytes = new Uint8Array(m.bytes);
       let res;
       if (m.kind === 'pdf') {
         res = await C.convertPdf(bytes, m.profile, { onProgress: progress,
-          raster: m.pdfx ? page => new Promise((resolve,reject) => {
+          raster: m.pdfx ? (page,strip) => new Promise((resolve,reject) => {
             pageRequest = {resolve,reject};
-            self.postMessage({type:'page',id:m.id,page});
+            self.postMessage({type:'page',id:m.id,page,...strip});
           }) : null });
         res.ext = 'pdf';
       } else {
@@ -3148,6 +3416,16 @@ self.onmessage = async (e) => {
     for (let i = 0; i < bytes.length; i += 4)
       peak = Math.max(peak, bytes[i] + bytes[i+1] + bytes[i+2] + bytes[i+3]);
     return Math.round(peak * 100 / 255);
+  };
+
+  /* A page's boxes as the PDF spec defines them: corners in any order, the crop box clipped to the media box and
+   * the bleed box clipped to the crop box. The trim box is left as declared, so a trim outside the bleed still shows. */
+  C.pageBoxes = function (page) {
+    const norm = b => ({ x: Math.min(b.x, b.x + b.width), y: Math.min(b.y, b.y + b.height), width: Math.abs(b.width), height: Math.abs(b.height) });
+    const clip = (a, b) => { const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
+      return { x, y, width: Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x), height: Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y) }; };
+    const media = norm(page.getMediaBox()), crop = clip(norm(page.getCropBox()), media), bleed = clip(norm(page.getBleedBox()), crop);
+    return { media, crop, bleed, trim: norm(page.getTrimBox()) };
   };
 
   C.checkPdf = function (doc) {
@@ -3177,8 +3455,11 @@ self.onmessage = async (e) => {
         const dpi = Math.min(width * 72 / Math.hypot(a,b),height * 72 / Math.hypot(c,d));
         if (Number.isFinite(dpi) && dpi > 0) page.dpi = Math.min(page.dpi ?? Infinity, Math.round(dpi));
       }
-      for (const stream of streams) {
-        for (const {op,args,dict} of C.content.tokenize(C.streams.decode(stream))) {
+      // a page's Contents array is one stream split into parts: an operator may sit in the next part from its operands
+      const parts = streams.map(st => C.streams.decode(st)), joined = new Uint8Array(parts.reduce((n,x) => n + x.length + 1, 0));
+      parts.reduce((at,x) => { joined.set(x,at); joined[at + x.length] = 10; return at + x.length + 1; }, 0);
+      for (const data of [joined]) {
+        for (const {op,args,dict} of C.content.tokenize(data)) {
           if (op === 'q') stack.push(matrix);
           if (op === 'Q' && stack.length) matrix = stack.pop();
           if (op === 'cm' && args.length === 6) matrix = compose(args.map(t => t.v),matrix);
@@ -3206,8 +3487,7 @@ self.onmessage = async (e) => {
       checks.pages.push(result);
       try {
         const unit = get(page.node,'UserUnit')?.asNumber() || 1;
-        const crop = page.getCropBox(), media = page.getMediaBox();
-        const trim = page.getTrimBox(), bleed = page.getBleedBox();
+        const {crop,media,trim,bleed} = C.pageBoxes(page);
         const edges = (a,b) => [a.x-b.x,a.y-b.y,b.x+b.width-a.x-a.width,b.y+b.height-a.y-a.height];
         const mm = x => Math.round(x * unit * 254 / 72) / 10;
         result.trim = !!get(page.node,'TrimBox');
@@ -3585,14 +3865,16 @@ const pdfSettings = {BinaryDataFactory:LocalData,useWorkerFetch:false,useWasm:tr
 async function printPage(pdf,m) {
   try {
     const page = await (await pdf()).getPage(m.page);
-    const viewport=page.getViewport({scale:300/72,rotation:0});
-    const width=Math.ceil(viewport.width),height=Math.ceil(viewport.height);
-    if (width*height > 24000000 || Math.max(width,height)>16384) throw Error('This page is too large for a 300 dpi copy. Use regular PDF.');
+    // one horizontal strip of the page at the requested resolution (the worker asks strip by strip)
+    const viewport=page.getViewport({scale:m.dpi/72,rotation:0});
+    const width=m.width, height=m.rows;
+    if (Math.abs(viewport.width-width)>1 || Math.abs(viewport.height-m.height)>1) throw Error('Could not match the page size for the PDF/X-1a copy.');
+    if (width>16384 || width*height>16e6) throw Error('This page is too large for a PDF/X-1a copy. Use regular PDF.');
     const canvas=document.createElement('canvas');
     canvas.width=width; canvas.height=height;
     try {
       const ctx=canvas.getContext('2d',{willReadFrequently:true});
-      await page.render({canvasContext:ctx,viewport,intent:'print',background:'white'}).promise;
+      await page.render({canvasContext:ctx,viewport,transform:[1,0,0,1,0,-m.y],intent:'print',background:'white'}).promise;
       const pixels=ctx.getImageData(0,0,width,height).data.buffer;
       worker.postMessage({type:'pixels',pixels,width,height},[pixels]);
     } finally { canvas.width=canvas.height=0; page.cleanup(); }
@@ -3906,7 +4188,7 @@ function fileMeta(f) {
   if (f.status === 'working') return [esc(f.stage), ''];
   if (f.status === 'ready') return ['Waiting to convert', ''];
   const r = f.result.report;
-  if (r.flat) return [plural(r.pages,'page')+' · PDF/X-1a · 300 dpi',''];
+  if (r.flat) return [plural(r.pages,'page')+' · PDF/X-1a · '+(r.flatDpi||300)+' dpi',''];
   if (f.kind === 'pdf') return [`${plural(r.pages, 'page')} · ${plural(r.colours, 'colour')}`, ''];
   return [`${r.width} × ${r.height} px · ${r.dpi} dpi`, ''];
 }

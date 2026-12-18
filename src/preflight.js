@@ -8,6 +8,16 @@
     return Math.round(peak * 100 / 255);
   };
 
+  /* A page's boxes as the PDF spec defines them: corners in any order, the crop box clipped to the media box and
+   * the bleed box clipped to the crop box. The trim box is left as declared, so a trim outside the bleed still shows. */
+  C.pageBoxes = function (page) {
+    const norm = b => ({ x: Math.min(b.x, b.x + b.width), y: Math.min(b.y, b.y + b.height), width: Math.abs(b.width), height: Math.abs(b.height) });
+    const clip = (a, b) => { const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
+      return { x, y, width: Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x), height: Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y) }; };
+    const media = norm(page.getMediaBox()), crop = clip(norm(page.getCropBox()), media), bleed = clip(norm(page.getBleedBox()), crop);
+    return { media, crop, bleed, trim: norm(page.getTrimBox()) };
+  };
+
   C.checkPdf = function (doc) {
     const { PDFName, PDFArray } = globalThis.PDFLib;
     const name = key => PDFName.of(key);
@@ -35,8 +45,11 @@
         const dpi = Math.min(width * 72 / Math.hypot(a,b),height * 72 / Math.hypot(c,d));
         if (Number.isFinite(dpi) && dpi > 0) page.dpi = Math.min(page.dpi ?? Infinity, Math.round(dpi));
       }
-      for (const stream of streams) {
-        for (const {op,args,dict} of C.content.tokenize(C.streams.decode(stream))) {
+      // a page's Contents array is one stream split into parts: an operator may sit in the next part from its operands
+      const parts = streams.map(st => C.streams.decode(st)), joined = new Uint8Array(parts.reduce((n,x) => n + x.length + 1, 0));
+      parts.reduce((at,x) => { joined.set(x,at); joined[at + x.length] = 10; return at + x.length + 1; }, 0);
+      for (const data of [joined]) {
+        for (const {op,args,dict} of C.content.tokenize(data)) {
           if (op === 'q') stack.push(matrix);
           if (op === 'Q' && stack.length) matrix = stack.pop();
           if (op === 'cm' && args.length === 6) matrix = compose(args.map(t => t.v),matrix);
@@ -64,8 +77,7 @@
       checks.pages.push(result);
       try {
         const unit = get(page.node,'UserUnit')?.asNumber() || 1;
-        const crop = page.getCropBox(), media = page.getMediaBox();
-        const trim = page.getTrimBox(), bleed = page.getBleedBox();
+        const {crop,media,trim,bleed} = C.pageBoxes(page);
         const edges = (a,b) => [a.x-b.x,a.y-b.y,b.x+b.width-a.x-a.width,b.y+b.height-a.y-a.height];
         const mm = x => Math.round(x * unit * 254 / 72) / 10;
         result.trim = !!get(page.node,'TrimBox');

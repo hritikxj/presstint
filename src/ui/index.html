@@ -7,6 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'wasm-unsafe-eval' 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src blob: data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
 <title>Presstint: RGB to print-ready CMYK, offline</title>
 <style>
 /* Studio: the sheet sits in a room lit by its own colours; controls float on glass. Light and dark follow the system. */
@@ -656,7 +657,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
         </div>
         <div id="pdfOptions" hidden>
           <label><input type="checkbox" id="pdfx" aria-describedby="flatHint"> Export as PDF/X-1a</label>
-          <p id="flatHint">Only if requested by your printer. Each page becomes a 300 dpi image. Text, vectors and spot colours are flattened.</p>
+          <p id="flatHint">Only if requested by your printer. Each page becomes a 300 dpi image (down to 150 dpi for pages larger than A0). Text, vectors and spot colours are flattened.</p>
         </div>
         <div id="coatedOptions">
           <label><input type="checkbox" id="fogra51" aria-describedby="coatedHint"> Use FOGRA51 for coated paper</label>

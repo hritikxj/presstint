@@ -32,14 +32,16 @@ const pdfSettings = {BinaryDataFactory:LocalData,useWorkerFetch:false,useWasm:tr
 async function printPage(pdf,m) {
   try {
     const page = await (await pdf()).getPage(m.page);
-    const viewport=page.getViewport({scale:300/72,rotation:0});
-    const width=Math.ceil(viewport.width),height=Math.ceil(viewport.height);
-    if (width*height > 24000000 || Math.max(width,height)>16384) throw Error('This page is too large for a 300 dpi copy. Use regular PDF.');
+    // one horizontal strip of the page at the requested resolution (the worker asks strip by strip)
+    const viewport=page.getViewport({scale:m.dpi/72,rotation:0});
+    const width=m.width, height=m.rows;
+    if (Math.abs(viewport.width-width)>1 || Math.abs(viewport.height-m.height)>1) throw Error('Could not match the page size for the PDF/X-1a copy.');
+    if (width>16384 || width*height>16e6) throw Error('This page is too large for a PDF/X-1a copy. Use regular PDF.');
     const canvas=document.createElement('canvas');
     canvas.width=width; canvas.height=height;
     try {
       const ctx=canvas.getContext('2d',{willReadFrequently:true});
-      await page.render({canvasContext:ctx,viewport,intent:'print',background:'white'}).promise;
+      await page.render({canvasContext:ctx,viewport,transform:[1,0,0,1,0,-m.y],intent:'print',background:'white'}).promise;
       const pixels=ctx.getImageData(0,0,width,height).data.buffer;
       worker.postMessage({type:'pixels',pixels,width,height},[pixels]);
     } finally { canvas.width=canvas.height=0; page.cleanup(); }
@@ -353,7 +355,7 @@ function fileMeta(f) {
   if (f.status === 'working') return [esc(f.stage), ''];
   if (f.status === 'ready') return ['Waiting to convert', ''];
   const r = f.result.report;
-  if (r.flat) return [plural(r.pages,'page')+' · PDF/X-1a · 300 dpi',''];
+  if (r.flat) return [plural(r.pages,'page')+' · PDF/X-1a · '+(r.flatDpi||300)+' dpi',''];
   if (f.kind === 'pdf') return [`${plural(r.pages, 'page')} · ${plural(r.colours, 'colour')}`, ''];
   return [`${r.width} × ${r.height} px · ${r.dpi} dpi`, ''];
 }

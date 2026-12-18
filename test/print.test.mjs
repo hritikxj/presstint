@@ -44,4 +44,20 @@ if (!original) {
     }
   }
 }
+// a large poster (A0, 841 x 1189 mm) is drawn in strips at 300 dpi; a huge banner falls back to a lower resolution
+if (original) {
+  for (const [wPt, hPt, dpiWant] of [[2384, 3370, 300], [5669, 2835, 208], [594, 840, 300]]) {   // A0 poster; 2 x 1 m banner; a page that is a whole number of pixels
+    const big=await PDFDocument.create(); big.addPage([wPt,hPt]); const bytes=await big.save(); const asked=[];
+    const flatBig=await C.convertPdf(bytes,'coated',{raster:async(n,q)=>{ asked.push(q); return {pixels:new Uint8Array(q.width*q.rows*4).fill(255).buffer,width:q.width,height:q.rows}; }});
+    const strips=asked.filter(q=>q.dpi===flatBig.report.flatDpi);
+    assert.equal(flatBig.report.flatDpi,dpiWant);
+    assert.ok(strips.length>=1 && strips.every(q=>q.width*q.rows<=8e6), 'drawn in strips of at most 8 MP');
+    if (wPt===594) assert.equal(strips[0].width, 2475, 'no extra pixel from floating-point rounding');
+    assert.equal(strips.reduce((n,q)=>n+q.rows,0), strips[0].height, 'strips cover the page exactly');
+    const pdf=await PDFDocument.load(flatBig.bytes,{updateMetadata:false});
+    assert.equal(C.auditPdf(pdf).total,0);
+  }
+  const wide=await PDFDocument.create(); wide.addPage([8504,2835]);   // 3 m wide: more than a browser can draw at 150 dpi
+  await assert.rejects(C.convertPdf(await wide.save(),'coated',{raster:async()=>{ throw Error('should not render'); }}),/too large/);
+}
 console.log('Print checks and PDF exports passed');

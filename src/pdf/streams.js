@@ -6,9 +6,9 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
 
   function nameOf(obj) { return obj && obj.constructor && obj.constructor.name === 'PDFName' ? obj.asString() : null; }
   function filters(dict) {
-    var f = dict.get(L().PDFName.of('Filter'));
+    var f = dict.lookup(L().PDFName.of('Filter'));
     if (!f) return [];
-    if (f instanceof L().PDFArray) return f.asArray().map(function (x) { return x.asString(); });
+    if (f instanceof L().PDFArray) return f.asArray().map(function (x) { return dict.context.lookup(x).asString(); });
     return [f.asString()];
   }
 
@@ -56,8 +56,11 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
     }
     if (!fl.length) return stream.contents;
     var data = lib.decodePDFRawStream(stream).decode();
-    var parms = stream.dict.get(lib.PDFName.of('DecodeParms'));
-    if (parms instanceof lib.PDFArray) parms = parms.get(0);
+    var parms = stream.dict.lookup(lib.PDFName.of('DecodeParms'));
+    if (parms instanceof lib.PDFArray) {               // one entry per filter: the predictor belongs to Flate or LZW
+      var at = -1; fl.forEach(function (f, k) { if (f === '/FlateDecode' || f === '/Fl' || f === '/LZWDecode' || f === '/LZW') at = k; });
+      parms = at >= 0 && at < parms.size() ? stream.dict.context.lookup(parms.get(at)) : null;
+    }
     if (parms && parms instanceof lib.PDFDict) data = unpredict(data, parms);
     return data;
   }

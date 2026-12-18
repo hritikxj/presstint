@@ -59,6 +59,15 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
           sub.push(str(b, k, j));
         }
         bi.dict = sub; bi.dataStart = j;
+        // unfiltered data has a known length: skip it, so bytes that happen to read " EI " inside the pixels don't end it
+        var val = function (keys) { for (var q = 0; q + 1 < sub.length; q += 2) if (keys.indexOf(sub[q]) >= 0) return sub[q + 1]; return null; };
+        var csv = val(['/CS', '/ColorSpace']), comps = { '/G': 1, '/DeviceGray': 1, '/RGB': 3, '/DeviceRGB': 3, '/CMYK': 4, '/DeviceCMYK': 4, '/I': 1, '/Indexed': 1 }[csv];
+        if (val(['/IM', '/ImageMask']) === 'true') comps = 1;
+        var bw = +val(['/W', '/Width']), bh = +val(['/H', '/Height']), bpc = val(['/IM', '/ImageMask']) === 'true' ? 1 : +(val(['/BPC', '/BitsPerComponent']) || 8);
+        if (!val(['/F', '/Filter']) && comps && bw > 0 && bh > 0 && bpc > 0) {
+          var len = Math.ceil(bw * comps * bpc / 8) * bh, e = j + len;
+          if (e + 2 < n + 1 && e <= n) { while (e < n && WS[b[e]]) e++; if (b[e] === 69 && b[e + 1] === 73) j = j + len; }
+        }
         // data ends at whitespace + EI + whitespace/end
         while (j < n && !(WS[b[j]] && b[j + 1] === 69 && b[j + 2] === 73 && (j + 3 >= n || WS[b[j + 3]] || DELIM[b[j + 3]]))) j++;
         bi.dataEnd = j; i = Math.min(n, j + 3); bi.end = i;

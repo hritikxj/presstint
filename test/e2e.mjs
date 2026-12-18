@@ -45,6 +45,14 @@ if (ok) {
     status = await evalJs("document.querySelector('#files .file')?.dataset.status || ''");
     if (status === 'done' || status === 'error') break;
   }
+  if (process.env.PDFX && status === 'done') {   // PDF/X is chosen per file, once the file is in the list
+    await evalJs("document.querySelector('#pdfx').click()");
+    for (let t = 0; t < 1200; t++) {
+      await sleep(500);
+      status = await evalJs("document.querySelector('#files .file')?.dataset.status || ''");
+      if (t > 2 && (status === 'done' || status === 'error')) break;
+    }
+  }
   const head = await evalJs("document.querySelector('#title').textContent + ' ' + document.querySelector('#status').textContent + ' | ' + document.querySelector('#files .m').textContent");
   const report = await evalJs("(document.querySelector('#chSec').hidden ? '' : document.querySelector('#chSec').innerText + ' | ') + document.querySelector('#report').innerText");
   console.log('status:', status, '·', head); console.log('report:', report.replace(/\n+/g, ' | ').slice(0, 400));

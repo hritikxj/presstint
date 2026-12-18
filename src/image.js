@@ -57,7 +57,18 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
   }
 
   /* decode to RGB (3 channels); transparent areas are flattened onto white paper */
+  function jpegComponents(b) {          // number of colour components in a JPEG's frame header, or 0
+    for (var i = 2; i + 9 < b.length;) {
+      if (b[i] !== 0xFF) { i++; continue; }
+      var m = b[i + 1]; if (m === 0xFF) { i++; continue; }
+      if (m === 0xD8 || (m >= 0xD0 && m <= 0xD7) || m === 0x01) { i += 2; continue; }
+      if ((m >= 0xC0 && m <= 0xCF) && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return b[i + 9];
+      i += 2 + ((b[i + 2] << 8) | b[i + 3]);
+    }
+    return 0;
+  }
   async function decodeToRgb(bytes, mime) {
+    if (isJpeg(bytes) && jpegComponents(bytes) === 4) throw new Error('This JPG is already CMYK.');
     if (typeof createImageBitmap === 'function' && typeof OffscreenCanvas === 'function') {
       var bmp = await createImageBitmap(new Blob([bytes], { type: mime || '' }), { colorSpaceConversion: 'default', premultiplyAlpha: 'none' });
       var cv = new OffscreenCanvas(bmp.width, bmp.height), ctx = cv.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true });
@@ -100,7 +111,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
     var u16 = function (a) { var b = new Uint8Array(a.length * 2); a.forEach(function (v, i) { b[2 * i] = v & 255; b[2 * i + 1] = v >> 8; }); return b; };
     var u32 = function (a) { var b = new Uint8Array(a.length * 4); a.forEach(function (v, i) { b[4 * i] = v & 255; b[4 * i + 1] = (v >> 8) & 255; b[4 * i + 2] = (v >> 16) & 255; b[4 * i + 3] = (v >>> 24) & 255; }); return b; };
     var bpsAt = alloc(u16([8, 8, 8, 8])), xresAt = alloc(u32([dpi, 1])), yresAt = alloc(u32([dpi, 1]));
-    var swAt = alloc(new TextEncoder().encode('Presstint\0'));
+    var sw = new TextEncoder().encode('Presstint\0'), swAt = alloc(sw);
     var countsAt = nStrips > 1 ? alloc(u32(strips.map(function (s) { return s.length; }))) : 0;
     var offsAt = nStrips > 1 ? alloc(new Uint8Array(nStrips * 4)) : 0;
     var profileAt = icc && alloc(icc), stripOffs = [];
@@ -109,7 +120,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
     T(254, 4, 1, 0); T(256, 4, 1, w); T(257, 4, 1, h); T(258, 3, 4, bpsAt); T(259, 3, 1, 8); T(262, 3, 1, 5);
     T(273, 4, nStrips, nStrips > 1 ? offsAt : stripOffs[0]); T(277, 3, 1, 4); T(278, 4, 1, RPS);
     T(279, 4, nStrips, nStrips > 1 ? countsAt : strips[0].length); T(282, 5, 1, xresAt); T(283, 5, 1, yresAt);
-    T(284, 3, 1, 1); T(296, 3, 1, 2); T(305, 2, 15, swAt); T(317, 3, 1, 2); T(332, 3, 1, 1);
+    T(284, 3, 1, 1); T(296, 3, 1, 2); T(305, 2, sw.length, swAt); T(317, 3, 1, 2); T(332, 3, 1, 1);
     if (icc) T(34675, 7, icc.length, profileAt);
     var out = new Uint8Array(off), dv = new DataView(out.buffer);
     out.set([0x49, 0x49, 42, 0]); dv.setUint32(4, 8, true); dv.setUint16(8, NT, true);

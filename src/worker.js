@@ -38,17 +38,17 @@ self.onmessage = async (e) => {
     return;
   }
   if (m.type === 'convert') {
-    await ready;
     const C = self.CMYK;
     const progress = (stage, done, total) => self.postMessage({ type: 'progress', id: m.id, stage, done, total });
     try {
+      await ready;
       const bytes = new Uint8Array(m.bytes);
       let res;
       if (m.kind === 'pdf') {
         res = await C.convertPdf(bytes, m.profile, { onProgress: progress,
-          raster: m.pdfx ? page => new Promise((resolve,reject) => {
+          raster: m.pdfx ? (page,strip) => new Promise((resolve,reject) => {
             pageRequest = {resolve,reject};
-            self.postMessage({type:'page',id:m.id,page});
+            self.postMessage({type:'page',id:m.id,page,...strip});
           }) : null });
         res.ext = 'pdf';
       } else {
