@@ -1,6 +1,6 @@
 """Build this project's own CMYK output profiles from Fogra's press measurements.
 
-No ECI (or other third-party) profile is read. Input is the published characterisation data only: the
+No third-party profile is used. Input is the published characterisation data only: the
 printed colour of 1617 known ink mixes for each paper type. It is downloaded from fogra.org on first use,
 checked against a fixed hash and kept in profiles/data/ (not committed).
 

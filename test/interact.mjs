@@ -23,7 +23,7 @@ const statuses = () => ev("[...document.querySelectorAll('#files .file')].map(l=
 const waitAll = async () => { for (let i = 0; i < 400; i++) { const s = await statuses(); if (s && !/ready|working/.test(s)) return s; await sleep(250); } return statuses(); };
 check('empty state shows drop target, hides view switch', await ev("!document.querySelector('#drop').hidden && document.querySelector('#dl').disabled && getComputedStyle(document.querySelector('#view')).visibility==='hidden'"));
 const coffeePosition = () => ev("(()=>{const {x,y}=document.querySelector('#tip-link').getBoundingClientRect();return [x,y].join(',')})()");
-const creditPosition = () => ev("(()=>{const a=document.querySelector('.credit span').getBoundingClientRect(),b=document.querySelector('#about').getBoundingClientRect();return [Math.round((a.left+b.right-innerWidth)/2),a.top,b.top]})()");
+const creditPosition = () => ev("(()=>{const b=document.querySelector('#about').getBoundingClientRect();return [Math.round((b.left+b.right-innerWidth)/2),b.top]})()");
 const initialCredit = await creditPosition();
 check('footer is centered on launch', initialCredit[0] === 0);
 const initialCoffeePosition = await coffeePosition();

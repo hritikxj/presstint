@@ -1,12 +1,14 @@
-# Third-party components
+# Third-party notices
 
-- **pdf-lib** 1.17.1, MIT License, (c) Andrew Dillon. https://github.com/Hopding/pdf-lib
-- **pdf.js** (pdfjs-dist) 6.5.438, Apache License 2.0, (c) Mozilla Foundation. https://github.com/mozilla/pdf.js
-- **Press measurements**: characterisation data FOGRA39, FOGRA51 and FOGRA52 by Fogra Research Institute for Media
-  Technologies (https://fogra.org). Used to build the profiles in `src/profiles/`; the data files are not included.
-  Fogra does not endorse this project.
+| Component | Version | Licence | Copyright |
+|---|---|---|---|
+| [pdf-lib](https://github.com/Hopding/pdf-lib) | 1.17.1 | MIT | Andrew Dillon |
+| [pdf.js](https://github.com/mozilla/pdf.js) | 6.5.438 | Apache 2.0 | Mozilla Foundation |
+| [lcms-wasm](https://github.com/mattdesl/lcms-wasm) | 1.0.5 | MIT | Matt DesLauriers |
+| [Little CMS](https://www.littlecms.com) | 2 | MIT | Marti Maria Saguer |
 
-- **lcms-wasm** 1.0.5 by Matt DesLauriers and **Little CMS** by Marti Maria Saguer, MIT.
-  See `src/vendor/lcms/LICENSE.md` and `src/vendor/lcms/LICENSE-lcms.txt`.
-- PDF.js offline image decoders include OpenJPEG and JBIG2. The build embeds their notices from
-  `pdfjs-dist/wasm/LICENSE_*` in the HTML alongside the Little CMS notices.
+Full licence texts are in `src/vendor/lcms/` and are embedded in the built app, together with the notices for the
+OpenJPEG and JBIG2 decoders included in pdf.js.
+
+The colour profiles are built from Fogra's FOGRA39, FOGRA51 and FOGRA52 characterisation data
+(https://fogra.org). The data isn't included in this repository.

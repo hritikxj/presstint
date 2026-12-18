@@ -3,7 +3,7 @@ node_modules/
 test/out/
 test/corpus.local.txt
 dist/
-# Local only: Fogra's measurement files and any third-party ICC profiles. This project's own are in src/profiles/
+# Local only: downloaded measurement data and build cache
 /profiles/
 /build/cache/
 /.claude/

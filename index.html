@@ -46,9 +46,16 @@ svg.i.s{width:14px;height:14px}
 
 .app{--edge:48px;position:relative;z-index:1;height:100vh;display:grid;grid-template-columns:1fr 380px;gap:48px;padding:0 var(--edge)}
 .stage{position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;padding:24px 0 48px}
-.brand{position:absolute;left:0;top:41px;display:flex;align-items:center;gap:12px;z-index:3}
+.brand{position:absolute;left:0;top:41px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;z-index:3}
+.brand-row{display:flex;align-items:center;gap:12px}
 .brand h1{font-size:17px;font-weight:600;margin:0;letter-spacing:-.01em}
-.brand span{display:flex;align-items:center;gap:4px;font-size:14px;font-weight:500;color:var(--text2)}
+.brand-row span{display:flex;align-items:center;gap:4px;font-size:14px;font-weight:500;color:var(--text2)}
+.byline,.links{margin:0;font-size:14px;line-height:1.4;color:var(--text2)}
+.byline b{font-weight:600;color:var(--text)}
+.links{display:flex;align-items:center;gap:6px;margin-top:2px}
+.links a{color:var(--text);font-weight:500;text-decoration:underline;text-decoration-color:var(--text2);text-decoration-thickness:1px;text-underline-offset:4px;transition:text-decoration-color .16s}
+.links a:hover{text-decoration-color:currentColor}
+.links a:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
 
 .glass{background:var(--glass);-webkit-backdrop-filter:blur(40px) saturate(1.6);backdrop-filter:blur(40px) saturate(1.6);border:1px solid var(--rim);box-shadow:var(--glass-shadow)}
 
@@ -212,7 +219,8 @@ section h3{font-size:16px;font-weight:620;letter-spacing:-.014em;line-height:1.3
   body{--gutter:32px;--left:max(var(--gutter),env(safe-area-inset-left));--right:max(var(--gutter),env(safe-area-inset-right))}
   .app{display:block;height:auto;padding:0 var(--right) var(--gutter) var(--left)}
   .stage{padding:0 0 8px}
-  .brand{position:static;width:100%;justify-content:space-between;padding:24px 0 20px}
+  .brand{position:static;width:100%;padding:24px 0 20px}
+  .brand-row{width:100%;justify-content:space-between}
   .view{margin-bottom:20px}
   .sheet-area{flex:none;height:min(64vh,860px)}
   .has-files .stage{padding-bottom:0}
@@ -371,7 +379,7 @@ button:focus-visible,.file:focus-visible{outline:2px solid var(--focus);outline-
 @media(max-width:640px){
  .view{width:100%}
  .brand{gap:6px}
- .brand span{font-size:13px}
+ .brand-row span{font-size:13px}
  .under{gap:4px;font-size:12px;max-width:calc(100% - 16px)}
  .under>span{white-space:nowrap}
  .under:has(.pager:not([hidden]))>span svg{display:none}
@@ -382,7 +390,7 @@ button:focus-visible,.file:focus-visible{outline:2px solid var(--focus);outline-
 }
 @media(max-width:374px){
  .brand h1{font-size:15px}
- .brand span{font-size:12px}
+ .brand-row span{font-size:12px}
  .view button{font-size:14px}
  .under{flex-wrap:wrap}
  .pager{order:3;justify-content:center;width:100%;margin-block:10px}
@@ -814,8 +822,12 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
 <div class="app">
   <main class="stage">
     <div class="brand">
-      <h1>Presstint</h1>
-      <span title="Files are converted in this browser and never uploaded"><svg class="i s"><use href="#i-lock"/></svg>On this device</span>
+      <div class="brand-row">
+        <h1>Presstint</h1>
+        <span title="Files are converted in this browser and never uploaded"><svg class="i s"><use href="#i-lock"/></svg>On this device</span>
+      </div>
+      <p class="byline">Created by <b>Hritik Jasnani</b></p>
+      <p class="links"><a href="https://hritikjasnani.vercel.app/" target="_blank" rel="noopener noreferrer">Portfolio ↗</a><span aria-hidden="true">·</span><a href="https://www.linkedin.com/in/hritikjasnani/" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a></p>
     </div>
 
     <div class="seg view glass" id="view" role="group" aria-label="Preview">
@@ -925,7 +937,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
   </aside>
 </div>
 
-<div class="credit"><span>Made by Hritik Jasnani · MIT licence</span><button id="about" type="button">How it works</button></div>
+<div class="credit"><button id="about" type="button">How it works</button></div>
 <div class="toast glass" id="toast" role="status" hidden><span id="toastText"></span><button id="undo" type="button"><svg class="i s"><use href="#i-undo"/></svg>Undo</button></div>
 
 <dialog id="aboutDlg" aria-labelledby="aboutH">
@@ -935,7 +947,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
   <p>Colours that ink can't reach, like neon greens or electric violets, are moved to the <b>closest colour ink can print</b>, keeping the hue steady and as much richness as the paper allows. The ΔE 2000 figure shows how visible the change is. Pure greys print with black ink only so they stay neutral. Black text uses 100% black so it stays crisp, while large black areas get a rich black that matches the blacks in photos.</p>
   <p>By default, PDFs keep their structure. Text stays text, vectors stay vectors, and Figma's cropping masks become equivalent clipping paths so they print correctly when scaled. Print options lets you use a printer’s ICC profile or make a flattened PDF/X-1a copy. Ask your printer to verify that copy before production. Print checks read the declared bleed boundaries and cannot verify artwork beyond the cut line.</p>
   <p>Everything runs in this browser tab. The page is technically blocked from sending data anywhere, and it keeps working with your internet turned off. Previews are an on-screen simulation; for critical colour, ask your print shop for a hard proof.</p>
-  <p>Made by Hritik Jasnani, open source under the MIT licence. Built with <a href="https://pdf-lib.js.org" rel="noreferrer">pdf-lib</a> (MIT) and <a href="https://mozilla.github.io/pdf.js/" rel="noreferrer">pdf.js</a> (Apache 2.0). Press measurements by <a href="https://fogra.org" rel="noreferrer">Fogra</a>, who don’t endorse this tool.</p>
+  <p>Made by Hritik Jasnani, open source under the MIT licence. Built with <a href="https://pdf-lib.js.org" rel="noreferrer">pdf-lib</a>, <a href="https://mozilla.github.io/pdf.js/" rel="noreferrer">pdf.js</a> and <a href="https://www.littlecms.com" rel="noreferrer">Little CMS</a>. Colour profiles built from data published by <a href="https://fogra.org" rel="noreferrer">Fogra</a>. Presstint isn’t affiliated with Fogra.</p>
   </div>
   <form method="dialog"><button class="close">Done</button></form>
 </dialog>

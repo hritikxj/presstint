@@ -1,19 +1,32 @@
 {
   "name": "presstint",
   "version": "0.1.0",
-  "description": "Convert RGB PDFs and images to print-ready CMYK, entirely in the browser.",
+  "description": "Turn RGB PDFs and images into print-ready CMYK files, right in your browser.",
+  "homepage": "https://presstint.pages.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hritikxj/presstint.git"
+  },
+  "keywords": [
+    "cmyk",
+    "rgb",
+    "print",
+    "pdf",
+    "icc",
+    "color-management"
+  ],
+  "license": "MIT",
+  "author": "Hritik Jasnani",
+  "private": true,
+  "type": "commonjs",
   "scripts": {
     "build": "node build/build.mjs",
     "profiles": "python3 build/make_profiles.py && python3 build/make_luts.py",
     "test": "node test/color.test.cjs && node test/print.test.mjs",
     "test:e2e": "node build/build.mjs && node test/e2e.mjs"
   },
-  "type": "commonjs",
   "dependencies": {
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438"
-  },
-  "private": true,
-  "license": "MIT",
-  "author": "Hritik Jasnani"
+  }
 }
