@@ -86,6 +86,7 @@ check('In print mode hides handle', await ev("document.querySelector('#sheet').d
 await ev("document.querySelector('#view [data-v=compare]').click()");
 // coated standard: FOGRA39 by default, FOGRA51 from Print options, and back
 check('coated starts on FOGRA39', (await ev("document.querySelector('#paperNote').textContent")) === 'FOGRA39');
+check('no paper hint on coated', await ev("document.querySelector('#paperHint').hidden"));
 await ev("document.querySelector('#fogra51').click()");
 check('FOGRA51 reconverts', /ready|working/.test(await statuses()));
 check('converted on FOGRA51', (await waitAll()) === 'done,done' && (await ev("document.querySelector('#paperNote').textContent")) === 'FOGRA51' && (await ev("document.querySelector('#paper [data-v=coated]').getAttribute('aria-pressed')")) === 'true');
@@ -96,6 +97,7 @@ await ev("document.querySelector('#paper [data-v=uncoated]').click()");
 const mid = await statuses();
 check('changing paper reconverts', /ready|working/.test(mid), mid);
 check('reconverted on uncoated', (await waitAll()) === 'done,done' && (await ev("document.querySelector('#paperNote').textContent")).includes('FOGRA52'));
+check('uncoated shows the plain paper hint', await ev("!document.querySelector('#paperHint').hidden && document.querySelector('#paperHint').offsetHeight > 0"));
 // select the image, then remove it
 await ev("document.querySelectorAll('#files .file')[1].click()");
 await sleep(800);

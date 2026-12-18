@@ -160,6 +160,7 @@ function profileResult(m) {
   $('#paper').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed','false'));
   $('#paperNote').textContent=profileName;
   $('#paperNote').title=profileName;
+  $('#paperHint').hidden=true;
   hint.textContent='Applied to all files. Select a paper type to return to a preset.';
   changePaper();
 }
@@ -176,6 +177,7 @@ function showPaperPreset() {
   $('#paper button[data-v="coated"]').setAttribute('aria-pressed', String(state.paper !== 'uncoated'));
   $('#paper button[data-v="uncoated"]').setAttribute('aria-pressed', String(state.paper === 'uncoated'));
   hint.textContent='Optional. Use an ICC file from your printer for all files.';
+  $('#paperHint').hidden = state.paper !== 'uncoated';
 }
 // Coated has two standards: FOGRA39 by default, FOGRA51 when ticked in Print options.
 $('#paper').addEventListener('click', (e) => {
@@ -471,7 +473,7 @@ function renderChanges() {
   $('#chBody').textContent = `${list.length === 1 ? '1 colour was' : list.length + ' colours were'} too bright for ink. ${list.length === 1 ? 'It' : 'Each'} moved to the closest shade it can print.`;
   const p = C.profile(f.result.paper), ul = $('#changes'); ul.innerHTML = '';
   list.slice(0, state.showAll ? list.length : 4).forEach((n) => {
-    const lab = C.cmykToLab(p, ...n.cmyk.map((v) => v * 255)), rgb = C.labToSrgb(...C.bpcInverse(p, lab)).map((v) => Math.max(0, Math.min(255, Math.round(v))));
+    const lab = C.cmykToLab(p, ...n.cmyk.map((v) => v * 255)), rgb = C.labToSrgb(...lab).map((v) => Math.max(0, Math.min(255, Math.round(v))));
     const k = n.cmyk.map((v) => Math.round(v * 100));
     const li = document.createElement('li');
     li.innerHTML = `<span class="pair"><i style="background:${n.hex}" title="On screen ${n.hex}"></i>${icon('arrow-r', 'i s')}<i style="background:rgb(${rgb.join(',')})" title="In print"></i></span>` +

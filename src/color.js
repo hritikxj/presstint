@@ -235,7 +235,8 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
     return true;
   };
 
-  /* Soft proof: how an sRGB colour will look printed (sRGB -> CMYK -> Lab -> sRGB). */
+  /* Soft proof: how an sRGB colour will look printed (sRGB -> CMYK -> Lab -> sRGB). Paper white shows as screen white;
+   * the ink's darkest black shows as it really prints (grey on uncoated paper), not stretched to screen black. */
   C.proofLut = function (p) {
     if (p._proof) return p._proof;
     var N = 33, T = new Uint8Array(N * N * N * 3), cm = [0, 0, 0, 0], lab = [0, 0, 0], rgb = [0, 0, 0], idx = 0;
@@ -244,8 +245,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
       if (C.isNeutral(R, Gg, B)) { var v = Math.round((R + Gg + B) / 3) * 4; cm[0] = p.grey[v]; cm[1] = p.grey[v + 1]; cm[2] = p.grey[v + 2]; cm[3] = p.grey[v + 3]; }
       else C.rgbToCmyk(p, R, Gg, B, cm);
       C.cmykToLab(p, cm[0], cm[1], cm[2], cm[3], lab);
-      var vl = C.bpcInverse(p, lab);
-      C.labToSrgb(vl[0], vl[1], vl[2], rgb);
+      C.labToSrgb(lab[0], lab[1], lab[2], rgb);
       T[idx++] = rgb[0] + 0.5; T[idx++] = rgb[1] + 0.5; T[idx++] = rgb[2] + 0.5;
     }
     p._proof = { grid: N, table: T };

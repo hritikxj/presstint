@@ -467,6 +467,8 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
 .insp #paper{grid-column:1/-1;grid-row:2}
 .insp #h-paper,.insp #paperNote{margin:0}
 .insp #paperNote{grid-row:1;grid-column:2;font:500 12px var(--mono);letter-spacing:.025em}
+.paper-hint{margin:12px 0 0;font-size:14px;line-height:1.45;color:var(--text2)}
+.insp .paper-hint{grid-column:1/-1;grid-row:3;margin:3px 0 0}
 .status.ok svg{border-radius:50%;color:var(--btn-text);background:var(--ok);padding:2px;width:16px;height:16px;margin-top:1px;stroke-width:3}
 .status.ok{align-items:flex-start}
 .file .thumb{display:grid;place-items:center;width:36px;height:44px;flex:none;border-radius:6px;overflow:hidden;background:var(--track);color:var(--text2)}
@@ -630,6 +632,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
           <button data-v="uncoated" aria-pressed="false"><b>Uncoated</b><small>Plain, offset</small></button>
         </div>
         <p class="cap" id="paperNote" title="Keep this profile unless your printer requests another.">FOGRA39</p>
+        <p class="paper-hint" id="paperHint" hidden>Plain paper prints softer colours and greyer blacks. For posters and photos, Coated usually looks better.</p>
       </section>
 
       <section aria-labelledby="h-img" id="imgSec" hidden>
