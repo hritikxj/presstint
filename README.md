@@ -4,6 +4,8 @@
 
 **Turn RGB designs into print-ready CMYK files, right in your browser.**
 
+Created by [Hritik Jasnani](https://hritikjasnani.vercel.app/).
+
 Presstint converts PDFs and images from screen colour (RGB) to print colour (CMYK). Everything happens on your
 computer: files are never uploaded, and it works offline.
 
