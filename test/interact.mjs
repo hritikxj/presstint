@@ -135,7 +135,7 @@ await send('Page.reload'); for (let i = 0; i < 80 && (await ev('document.documen
   await ev('scrollTo(0,0)'); await sleep(300);
   const [sx, sy] = await ev("(()=>{const b=document.querySelector('#sheet').getBoundingClientRect();return [Math.round(b.left+b.width*0.2),Math.round(b.top+b.height*0.5)]})()");
   await send('Input.synthesizeScrollGesture', { x: sx, y: sy, yDistance: -300, gestureSourceType: 'touch', speed: 800 }); await sleep(400);
-  check('phone: swiping on the sheet scrolls the page', (await ev('scrollY')) > 100 && (await ev("document.querySelector('#sheet').style.getPropertyValue('--split')")) === '50%', 'scrollY ' + (await ev('scrollY')));
+  check('phone: swiping on the sheet scrolls the page', (await ev('scrollY')) >= Math.min(100, (await ev('document.documentElement.scrollHeight - innerHeight')) - 2) && (await ev('scrollY')) > 0 && (await ev("document.querySelector('#sheet').style.getPropertyValue('--split')")) === '50%', 'scrollY ' + (await ev('scrollY')) + ' of ' + (await ev('document.documentElement.scrollHeight - innerHeight')));
   // Fitts: Download pinned to the bottom edge, big, and nothing hidden under it
   const bar = await ev("(()=>{const b=document.querySelector('#dl').getBoundingClientRect(),f=document.querySelector('.foot');return {top:b.top,bottom:b.bottom,h:b.height,w:b.width,pos:getComputedStyle(f).position,vh:innerHeight}})()");
   check('phone: Download is pinned in the thumb zone', bar.pos === 'fixed' && bar.bottom <= bar.vh && bar.vh - bar.bottom <= 32 && bar.h >= 56 && bar.w >= 300, JSON.stringify(bar));

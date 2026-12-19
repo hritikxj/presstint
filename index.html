@@ -236,7 +236,7 @@ section h3{font-size:16px;font-weight:620;letter-spacing:-.014em;line-height:1.3
   .foot .dl{min-height:56px;font-size:17px}
   body:not(.has-files) .foot{display:none}
   body.has-files .toast{bottom:calc(var(--bar,96px) + 12px)}
-  #chSec{order:6}#report{order:7}
+  #report{order:4}
 }
 /* phones */
 @media (max-width:640px){
@@ -527,16 +527,19 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
 .scroll details p{color:var(--text2);margin:0 0 12px}
 .head #title{font-size:clamp(26px,2.25vw,32px);text-wrap:balance}
 #options{order:5}
-#options label{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600}
-#options button,#options input[type=number]{color:var(--text);border:1px solid var(--rim);font:inherit;background:var(--row);border-radius:12px;padding:8px 12px;min-height:44px}
-#options button{cursor:pointer;font-weight:600;margin-bottom:10px;transition:background .18s}
-#options button:hover{background:var(--track)}
-#options button:disabled{opacity:.5;cursor:default}
+#options>section,#options>.printer{margin:4px 0 18px}
+#options>section h3{margin:0 0 9px}
+#options .printer{border-top:1px solid var(--dash);padding-top:12px}
+#options .printer label{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600}
+#options .printer button,#options .printer input[type=number]{color:var(--text);border:1px solid var(--rim);font:inherit;background:var(--row);border-radius:12px;padding:8px 12px;min-height:44px}
+#options .printer button{cursor:pointer;font-weight:600;margin-bottom:10px;transition:background .18s}
+#options .printer button:hover{background:var(--track)}
+#options .printer button:disabled{opacity:.5;cursor:default}
 #options input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--text)}
 #options .dimensions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
 #options .dimensions label{display:block;font-size:13px;min-width:0}
 #options input[type=number]{width:100%;margin-top:5px;font-size:16px}
-#options>div{border-bottom:1px solid var(--dash);margin-bottom:12px}
+#options .printer>div{border-bottom:1px solid var(--dash);margin-bottom:12px}
 #paper:not(:has([aria-pressed=true]))::before{opacity:0}
 #paperNote{overflow-wrap:anywhere}
 #chooseProfile{width:100%}
@@ -882,6 +885,10 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
         <input id="pick" hidden type="file" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
       </section>
 
+
+      <div class="notes" id="report"></div>
+      <details id="options">
+        <summary>More options</summary>
       <section aria-labelledby="h-paper">
         <h3 id="h-paper">Paper type</h3>
         <div class="seg" id="paper" role="group" aria-labelledby="h-paper">
@@ -891,7 +898,6 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
         <p class="cap" id="paperNote" title="Keep this profile unless your printer requests another.">FOGRA39</p>
         <p class="paper-hint" id="paperHint" hidden>Plain paper prints softer colours and greyer blacks. For posters and photos, Coated usually looks better.</p>
       </section>
-
       <section aria-labelledby="h-img" id="imgSec" hidden>
         <h3 id="h-img">Image format</h3>
         <div class="seg" id="imgfmt" role="group" aria-labelledby="h-img">
@@ -899,9 +905,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
           <button data-v="jpg" aria-pressed="false"><b>JPG</b><small>Smaller file</small></button>
         </div>
       </section>
-
-      <details id="options">
-        <summary>Print options</summary>
+        <div class="printer">
         <div id="sizeOptions" hidden>
           <div class="dimensions">
             <label>Width (mm)<input id="mm" type="number" step="any" min="0.01" inputmode="decimal"></label>
@@ -922,7 +926,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
         <button type="button" id="chooseProfile">Choose printer profile</button>
         <input type="file" id="profileFile" accept=".icc,.icm" hidden>
         <p role="status" id="profileHint">Optional. Use an ICC file from your printer for all files.</p>
-      </details>
+        </div>
       <section aria-labelledby="h-ch" id="chSec" hidden>
         <h3 id="h-ch">Colour changes</h3>
         <p class="body" id="chBody"></p>
@@ -931,8 +935,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
         <p class="cap" id="chNote"></p>
         <button class="more" id="chMore" type="button" hidden></button>
       </section>
-
-      <div class="notes" id="report"></div>
+      </details>
     </div>
     <div class="foot">
       <button class="dl" id="dl" type="button" disabled><svg class="i"><use href="#i-download"/></svg><span id="dlLabel">Download CMYK PDF</span><span class="sz" id="dlSize"></span></button>
