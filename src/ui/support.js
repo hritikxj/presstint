@@ -5,7 +5,7 @@ const SUPPORT = {
   payeeName: "Hritik Jasnani",                          // name sent to the UPI app
   note: "", // Optional payment note override. Defaults to the tool name plus "coffee".
   cardUrl: "https://www.buymeacoffee.com/hritikjasnani",// Buy Me a Coffee page
-  amounts: [50, 100, 200]                               // preset amounts in rupees (three works best)
+  amounts: [50, 100, 500]                               // preset amounts in rupees (three works best)
 };
 const byId = id => document.getElementById(id);
 // Tips: UPI for supporters in India, a card page for everyone else.
