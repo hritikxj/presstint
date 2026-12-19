@@ -43,10 +43,29 @@ let html = read('src/ui/index.html');
 html = html.replace('/*SUPPORT_CSS*/', () => read('src/ui/support.css'))
   .replace('<!--SUPPORT_DIALOG-->', () => read('src/ui/support.html'))
   .replace('/*SUPPORT_JS*/', () => read('src/ui/support.js'));
-const app = read('src/ui/app.js');
-if (/<\/script/i.test(app)) throw new Error('app.js must not contain a closing script tag');
-html = html.replace('<!--LIBS-->', () => tags).replace('/*APP*/', () => app);
+// page script = shared engine start-up and report wording + the page's own logic, in one inline module
+const script = (file) => {
+  const js = read('src/ui/engine.js') + '\n' + read('src/ui/report.js') + '\n' + read(file);
+  if (/<\/script/i.test(js)) throw new Error(file + ' must not contain a closing script tag');
+  return js;
+};
+const zip = read('node_modules/fflate/umd/index.js') + ';\n' + read('src/ui/zip.js');
+const webTags = tags + '<script type="text/plain" id="lib-zip">' + escape(zip) + '</script>' +
+  '<script type="text/plain" id="zip-license">' + escape(read('node_modules/fflate/LICENSE')) + '</script>';
+html = html.replace('<!--LIBS-->', () => webTags).replace('/*APP*/', () => script('src/ui/app.js'));
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist/index.html'), html);
 fs.copyFileSync(path.join(root, 'dist/index.html'), path.join(root, 'index.html'));
 console.log('dist/index.html', (html.length / 1e6).toFixed(2), 'MB');
+
+// Figma plugin: its own compact interface (figma-plugin/ui/) on the same engine, libraries and profiles.
+// Figma loads figma-plugin/manifest.json, which points at figma-plugin/code.js and this file.
+if (fs.existsSync(path.join(root, 'figma-plugin/ui/index.html'))) {
+const plugin = read('figma-plugin/ui/index.html')
+  .replace('/*UI_CSS*/', () => read('figma-plugin/ui/ui.css'))
+  .replace('<!--LIBS-->', () => tags)
+  .replace('/*APP*/', () => script('figma-plugin/ui/app.js'));
+fs.mkdirSync(path.join(root, 'figma-plugin/dist'), { recursive: true });
+fs.writeFileSync(path.join(root, 'figma-plugin/dist/ui.html'), plugin);
+console.log('figma-plugin/dist/ui.html', (plugin.length / 1e6).toFixed(2), 'MB');
+}

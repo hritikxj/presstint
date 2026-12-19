@@ -1,89 +1,10 @@
-// Page logic (runs as an inline module). Libraries are embedded in <script type="text/plain"> tags and
-// loaded from blob: URLs, so the page works from file:// and never fetches anything.
-const $ = (s) => document.querySelector(s);
-const src = (id) => document.getElementById('lib-' + id).textContent.replace(/<\\\/script/gi, '<' + '/script').replace(/<\\!--/g, '<' + '!--');
-const blobUrl = (id) => URL.createObjectURL(new Blob([src(id)], { type: 'text/javascript' }));
-
-const ENGINE = ['color', 'luts-coated', 'luts-coated51', 'luts-uncoated', 'content', 'streams', 'jpeg', 'preflight', 'profile', 'flat', 'convert', 'image'];
-const urls = {};
-for (const k of ['color', 'luts-coated', 'luts-coated51', 'luts-uncoated']) urls[k] = blobUrl(k);
-
-// colour engine on the main thread too (for previews)
-for (const k of ['color', 'luts-coated', 'luts-coated51', 'luts-uncoated']) await import(urls[k]);
-const C = globalThis.CMYK;
-
-// pdf.js for rendering previews
-const pdfjs = await import(blobUrl('pdfjs'));
-if (location.protocol === 'file:') {
-  // module workers from blob: are refused on file:// pages; run pdf.js's worker code on the main thread instead
-  globalThis.pdfjsWorker = await import(blobUrl('pdfjsworker'));
-} else {
-  pdfjs.GlobalWorkerOptions.workerSrc = blobUrl('pdfjsworker');
-}
-
-const binary = name => Uint8Array.from(atob(src(name)),c=>c.charCodeAt(0));
-class LocalData {
-  async fetch({kind,filename}) {
-    if(kind==='wasmUrl' && ['openjpeg.wasm','jbig2.wasm'].includes(filename)) return binary(filename);
-    throw Error('Unavailable offline resource');
-  }
-}
-const pdfSettings = {BinaryDataFactory:LocalData,useWorkerFetch:false,useWasm:true,useSystemFonts:true,enableXfa:false};
-async function printPage(pdf,m) {
-  try {
-    const page = await (await pdf()).getPage(m.page);
-    // one horizontal strip of the page at the requested resolution (the worker asks strip by strip)
-    const viewport=page.getViewport({scale:m.dpi/72,rotation:0});
-    const width=m.width, height=m.rows;
-    if (Math.abs(viewport.width-width)>1 || Math.abs(viewport.height-m.height)>1) throw Error('Could not match the page size for the PDF/X-1a copy.');
-    if (width>16384 || width*height>16e6) throw Error('This page is too large for a PDF/X-1a copy. Use regular PDF.');
-    const canvas=document.createElement('canvas');
-    canvas.width=width; canvas.height=height;
-    try {
-      const ctx=canvas.getContext('2d',{willReadFrequently:true});
-      await page.render({canvasContext:ctx,viewport,transform:[1,0,0,1,0,-m.y],intent:'print',background:'white'}).promise;
-      const pixels=ctx.getImageData(0,0,width,height).data.buffer;
-      worker.postMessage({type:'pixels',pixels,width,height},[pixels]);
-    } finally { canvas.width=canvas.height=0; page.cleanup(); }
-  } catch(e) { worker.postMessage({type:'pixels',error:e.message || 'Could not render the page.'}); }
-}
-
-// conversion worker
-const worker = new Worker(blobUrl('worker'));
-worker.onerror = (e) => { document.documentElement.dataset.engine = 'failed: ' + (e.message || 'worker error'); showFatal(e.message || "The converter worker could not start."); };
-const pending = new Map();
-let workerReady;
-const ready = new Promise((r) => (workerReady = r));
-worker.onmessage = (e) => {
-  const m = e.data;
-  if (m.type === 'ready') { document.documentElement.dataset.engine = 'ready'; return workerReady(); }
-  if (m.type === 'fatal') { document.documentElement.dataset.engine = 'failed: ' + m.message; return showFatal(m.message); }
-  if (m.type==='profile') return profileResult(m);
-  const job = pending.get(m.id);
-  if (!job) return;
-  if (m.type==='page') return printPage(job.pdf,m);
-  if (m.type === 'progress') job.onProgress(m);
-  else { pending.delete(m.id); m.type === 'done' ? job.resolve(m) : job.reject(new Error(m.message)); }
-};
-const sources = { lcms:src('lcms'), pdflib: src('pdflib'), jpegdec: src('jpegdec') };
-ENGINE.forEach((k) => (sources[k] = src(k)));
-const embedded = {};
-for (const p of C.profiles()) {
-  const node = document.getElementById('icc-' + p.id);
-  if (node) {
-    embedded[p.id] = Uint8Array.from(atob(node.textContent), c => c.charCodeAt(0));
-    node.remove();
-  }
-}
-worker.postMessage({ type: 'init', sources, order: ENGINE, embedded }, Object.values(embedded).map(b => b.buffer));
-
-
+// Web app page logic. Runs after src/ui/engine.js in the same inline module (see build/build.mjs).
 /* ------------------------------------------------------------ state */
 const state = { files: [], selected: null, paper: 'coated', coated: 'coated', imgfmt: 'jpg', page: 1, mode: 'compare', split: 50, busy: false, showAll: false };
 let nextId = 1;
 const PAPER_NOTE = {
   coated: ['FOGRA39', 'Keep this profile unless your printer requests another.'],
-  coated51: ['FOGRA51', 'The newer coated standard. Untick it in Print options to return to FOGRA39.'],
+  coated51: ['FOGRA51', 'The newer coated standard. Untick it in Print settings to return to FOGRA39.'],
   uncoated: ['FOGRA52', 'For uncoated paper such as plain offset stock.']
 };
 const sel = () => state.files.find((x) => x.id === state.selected) || null;
@@ -127,6 +48,7 @@ let displayedSize;
 function renderOptions() {
   const f=sel();
   $('#options').hidden=!f;
+  $('#paperSummary').textContent=state.paper==='custom' ? 'Custom' : state.paper==='uncoated' ? 'Uncoated' : 'Coated';
   $('#pdfOptions').hidden=f?.kind!=='pdf';
   $('#pdfx').checked=!!f?.pdfx;
   $('#sizeOptions').hidden=f?.kind!=='image' || !f.result;
@@ -181,7 +103,7 @@ function showPaperPreset() {
   hint.textContent='Optional. Use an ICC file from your printer for all files.';
   $('#paperHint').hidden = state.paper !== 'uncoated';
 }
-// Coated has two standards: FOGRA39 by default, FOGRA51 when ticked in Print options.
+// Coated has two standards: FOGRA39 by default, FOGRA51 when ticked in Print settings.
 $('#paper').addEventListener('click', (e) => {
   const b = e.target.closest('button'), next = b && (b.dataset.v === 'coated' ? state.coated : b.dataset.v);
   if (!b || b.disabled || state.paper === next) return;
@@ -214,9 +136,14 @@ function changeWorkspace(update) {
     start.classList.remove('leaving');
     update();
   });
+  // A newer transition skips this one; that is expected, not an error.
+  scene.ready.catch(() => {});
 }
 reducedMotion.addEventListener('change', () => {
-  if (reducedMotion.matches) scene?.skipTransition();
+  if (reducedMotion.matches) {
+    scene?.skipTransition();
+    for (const animation of $('.insp').getAnimations({subtree:true})) animation.cancel();
+  }
 });
 
 /* ------------------------------------------------------------ adding and removing files */
@@ -250,6 +177,7 @@ async function addFiles(list) {
     else if ((head[0] === 0x89 && head[1] === 0x50) || (head[0] === 0xFF && head[1] === 0xD8)) kind = 'image';
     const f = { id: nextId++, file, kind, status: kind ? 'ready' : 'error', error: kind ? null : !head.length ? 'Empty or unreadable file.' : 'Not a PDF, PNG or JPG. Remove it and add one of those.', result: null, progress: 0 };
     state.files.push(f);
+    if (sel()) queueThumbnail(f);
     if (!sel() && kind) state.selected = f.id;
   }
   const present = () => {
@@ -263,18 +191,23 @@ async function addFiles(list) {
 let undoTimer = 0;
 function removeFile(id) {
   const i = state.files.findIndex((x) => x.id === id); if (i < 0) return;
+  const positions = new Map(Array.from($('#files').children,row=>[row,row.offsetTop]));
   const [f] = state.files.splice(i, 1); f.removed = true;
   const wasSelected = state.selected === id;
   if (wasSelected) { const n = state.files[i] || state.files[i - 1]; state.selected = n && n.kind ? n.id : (state.files.find((x) => x.kind) || {}).id ?? null; state.page = 1; state.showAll = false; }
   if (wasSelected || !sel()) renderPreview();
   render();
+  f.shown=false;
+  if (!reducedMotion.matches) for (const [row,top] of positions) {
+    if (row.isConnected && top!==row.offsetTop) row.animate([{translate:'0 '+(top-row.offsetTop)+'px'},{translate:'0 0'}],{duration:180,easing:'ease-out'});
+  }
   // undo for a few seconds (removing is one click, getting the file back should be too)
   const toast = $('#toast'); clearTimeout(undoTimer);
   $('#toastText').textContent = `Removed ${f.file.name}`;
   toast.hidden = false;
   $('#undo').onclick = () => {
     toast.hidden = true; $('#undo').onclick = null; clearTimeout(undoTimer);
-    f.removed = false;
+    f.removed = false; queueThumbnail(f);
     // A removed file missed any settings changes made while the undo prompt was visible.
     if (f.status === 'working' || (f.result && f.result.key !== jobKey(f))) {
       f.result = null;
@@ -324,65 +257,92 @@ async function pump() {
 }
 
 /* ------------------------------------------------------------ download */
-function download(f) {
-  const url = URL.createObjectURL(new Blob([f.result.bytes], { type: f.result.ext === 'pdf' ? 'application/pdf' : f.result.ext === 'tif' ? 'image/tiff' : 'image/jpeg' }));
-  const a = document.createElement('a'); a.href = url; a.download = outName(f); document.body.appendChild(a); a.click(); a.remove();
+function saveBlob(blob,name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-/* Several finished files: the main button saves them all as one zip, the small one just the selected file. */
-const doneFiles = () => state.files.filter((x) => !x.removed && x.status === 'done');
-const allFinished = () => !state.files.some((x) => !x.removed && (x.status === 'working' || x.status === 'ready'));
-const zipMode = () => doneFiles().length >= 2 && allFinished();
-$('#dl').addEventListener('click', () => { if (zipMode()) return downloadAll(); const f = sel(); if (f && f.status === 'done') download(f); });
-/* One zip for "Download all": stored (no compression; PDFs, TIFFs and JPGs are already compressed), built here in the browser. */
-const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
-function makeZip(entries) {
-  const enc = new TextEncoder(), d = new Date();
-  const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
-  const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
-  const parts = [], central = []; let offset = 0;
-  for (const { name, bytes } of entries) {
-    const n = enc.encode(name), crc = crc32(bytes), size = bytes.length;
-    if (size >= 0xFFFFFFFF || offset + size >= 0xFFFFFFFF) throw Error('too large for a zip');
-    const head = (sig, extra) => { const h = new DataView(new ArrayBuffer(extra)); h.setUint32(0, sig, true); return h; };
-    const lh = head(0x04034b50, 30);
-    lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(10, time, true); lh.setUint16(12, date, true);
-    lh.setUint32(14, crc, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true); lh.setUint16(26, n.length, true);
-    const ch = head(0x02014b50, 46);
-    ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(12, time, true); ch.setUint16(14, date, true);
-    ch.setUint32(16, crc, true); ch.setUint32(20, size, true); ch.setUint32(24, size, true); ch.setUint16(28, n.length, true); ch.setUint32(42, offset, true);
-    parts.push(lh, n, bytes); central.push(ch, n);
-    offset += 30 + n.length + size;
-  }
-  const cdSize = central.reduce((t, x) => t + x.byteLength, 0);
-  const end = new DataView(new ArrayBuffer(22));
-  end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
-  end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
-  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+function confirmDownload(button) {
+  const use = button.querySelector('use');
+  use.setAttribute('href','#i-check');
+  clearTimeout(button.feedback);
+  button.feedback = setTimeout(()=>use.setAttribute('href','#i-download'),1500);
 }
-function zipName(files) {
+function download(f,button) {
+  if (f.status !== 'done') return;
+  const type = {pdf:'application/pdf',tif:'image/tiff',jpg:'image/jpeg'}[f.result.ext];
+  saveBlob(new Blob([f.result.bytes],{type}),outName(f));
+  confirmDownload(button);
+}
+let packing = false;
+function pack(files) {
   const used = new Set();
-  return files.map((f) => {
-    let name = outName(f), i = 2;
-    const dot = name.lastIndexOf('.');
-    while (used.has(name.toLowerCase())) name = outName(f).slice(0, dot) + ` (${i++})` + outName(f).slice(dot);
-    used.add(name.toLowerCase()); return { name, bytes: f.result.bytes instanceof Uint8Array ? f.result.bytes : new Uint8Array(f.result.bytes) };
+  const entries = files.map(f=>{
+    const base = outName(f).replace(/[\\/<>:"|?*]/g,'_');
+    let name = base, n = 2;
+    while (used.has(name.normalize().toLowerCase())) name = base.replace(/\.[^.]+$/, ' ('+(n++)+')$&');
+    used.add(name.normalize().toLowerCase());
+    return [name,f.result.bytes];
+  });
+  return new Promise((resolve,reject)=>{
+    if (entries.length>65535 || entries.reduce((n,[name,bytes])=>n+bytes.length+128+name.length*8,22)>=2**32) return reject();
+    const url = blobUrl('zip');
+    const zip = new Worker(url);
+    URL.revokeObjectURL(url);
+    zip.onmessage = e=>{ zip.terminate(); e.data ? resolve(e.data) : reject(); };
+    zip.onerror = ()=>{ zip.terminate(); reject(); };
+    zip.postMessage(entries);
   });
 }
-// Images save as TIFF by default; one click switches every image to JPG (or back).
-$('#fmtSwap').addEventListener('click', () => $(`#imgfmt [data-v=${state.imgfmt === 'tif' ? 'jpg' : 'tif'}]`).click());
-function downloadAll() {
-  const files = doneFiles();
-  if (files.length < 2) { if (files[0]) download(files[0]); return; }
+$('#dl').onclick = async () => {
+  const ready = state.files.filter(f=>f.status==='done');
+  if (packing || !ready.length) return;
+  if (ready.length===1) return download(ready[0],$('#dl'));
+  packing = true; renderDownload();
   try {
-    const url = URL.createObjectURL(makeZip(zipName(files)));
-    const a = document.createElement('a'); a.href = url; a.download = `Presstint CMYK files (${files.length}).zip`; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const archive = await pack(ready);
+    saveBlob(new Blob([archive],{type:'application/zip'}),'Presstint CMYK.zip');
+    confirmDownload($('#dl'));
   } catch {
-    // Too big for one zip: fall back to separate downloads.
-    files.forEach((f, i) => setTimeout(() => download(f), i * 400));
-  }
+    $('#zipError').hidden=false;
+  } finally { packing=false; renderDownload(); }
+};
+
+// Only decode one extra file at a time, independent of the active preview.
+function thumbnail(f,source) {
+  if (f.thumb || f.removed) return;
+  const canvas=document.createElement('canvas');
+  const scale=Math.min(108/source.width,132/source.height);
+  canvas.width=Math.max(1,Math.round(source.width*scale));
+  canvas.height=Math.max(1,Math.round(source.height*scale));
+  canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
+  f.thumb=canvas;
+  const slot=$('#files [data-id="'+f.id+'"] .thumb');
+  slot?.append(canvas);
+  if (!reducedMotion.matches) canvas.animate([{opacity:0},{opacity:1}],{duration:200});
+}
+let thumbQueue=Promise.resolve();
+function queueThumbnail(f) {
+  thumbQueue=thumbQueue.then(async ()=>{
+    if (f.removed || f.thumb || !f.kind) return;
+    if (f.kind==='image') {
+      const bmp=await createImageBitmap(f.file);
+      try { thumbnail(f,bmp); } finally { bmp.close(); }
+      return;
+    }
+    const task=pdfjs.getDocument({...pdfSettings,data:new Uint8Array(await f.file.arrayBuffer())});
+    try {
+      const page=await (await task.promise).getPage(1);
+      const v=page.getViewport({scale:1});
+      const viewport=page.getViewport({scale:Math.min(108/v.width,132/v.height)});
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.ceil(viewport.width); canvas.height=Math.ceil(viewport.height);
+      await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+      thumbnail(f,canvas);
+    } finally { await task.destroy(); }
+  }).catch(()=>{}); // Keep the file icon if the thumbnail cannot be decoded.
 }
 
 /* ------------------------------------------------------------ panel */
@@ -391,25 +351,19 @@ function render() {
   document.body.classList.toggle('has-files', hasFiles);
   renderFiles(); renderHead(); renderOptions(); renderChanges(); renderNotes(); renderDownload();
   // the page keeps room under the bottom bar (touch layouts) so nothing ever hides behind it
-  syncBar();
   $('#imgSec').hidden = !state.files.some((f) => f.kind === 'image');
+  $('#mixed').hidden=!state.files.some(f=>f.kind==='pdf');
+  $('#zipError').hidden=true;
+  syncBar();
 }
 function fileMeta(f) {
   if (f.status === 'error') return [esc(f.error), 'bad'];
   if (f.status === 'working') return [esc(f.stage), ''];
   if (f.status === 'ready') return ['Waiting to convert', ''];
   const r = f.result.report;
-  if (r.flat) return [plural(r.pages,'page')+' · PDF/X-1a · '+(r.flatDpi||300)+' dpi',''];
-  if (f.kind === 'pdf') {
-    const changed = [r.colours && plural(r.colours, 'colour'), r.images && plural(r.images, 'image')].filter(Boolean);
-    return [`${plural(r.pages, 'page')} · ${changed.length ? changed.join(', ') + ' converted' : 'Already CMYK'}`, ''];
-  }
-  return [`${r.width} × ${r.height} px · ${r.dpi} dpi`, ''];
-}
-function midName(name) {
-  const tail = 11;
-  if (name.length <= tail + 10) return `<span class="a">${esc(name)}</span>`;
-  return `<span class="a">${esc(name.slice(0, -tail))}</span><span class="b">${esc(name.slice(-tail))}</span>`;
+  const format = r.flat ? 'PDF/X-1a' : EXT_LABEL[f.result.ext];
+  const pages = f.kind === 'pdf' ? ' · '+plural(r.pages,'page') : '';
+  return [format+pages+' · '+fmtSize(f.result.bytes.byteLength),''];
 }
 function renderFiles() {
   const ul = $('#files');
@@ -417,15 +371,17 @@ function renderFiles() {
   const activeRow = focused.closest('.file');
   const rows = new Map([...ul.children].map(row => [Number(row.dataset.id), row]));
   ul.classList.toggle('one', state.files.length === 1);
-  // With the zip on the main button, the selected row carries its own download.
-  ul.classList.toggle('zip', zipMode());
-  $('#fileCount').textContent = state.files.length;
+  const badge=$('#fileCount');
+  if (+badge.textContent!==state.files.length) {
+    badge.textContent=state.files.length;
+    if (!reducedMotion.matches) badge.animate([{scale:'.85'},{scale:'1.08'},{scale:'1'}],{duration:210});
+  }
   state.files.forEach((f, index) => {
     let li = rows.get(f.id);
     rows.delete(f.id);
     if (li) {
       li.setAttribute('aria-selected', String(f.id === state.selected));
-      if (li.dataset.status === f.status) {
+      if (li.dataset.status === f.status && !!li.querySelector('.save') === (f.status==='done' && state.files.length>1)) {
         if (f.status === 'working') {
           li.querySelector('.bar').style.width = Math.round(f.progress * 100) + '%';
           li.querySelector('.m').textContent = f.stage;
@@ -438,12 +394,13 @@ function renderFiles() {
     li.className = 'file'; li.setAttribute('role', 'option'); li.dataset.status = f.status; li.dataset.id = f.id;
     li.setAttribute('aria-selected', String(f.id === state.selected)); li.tabIndex = f.kind ? 0 : -1;
     const [meta, cls] = fileMeta(f);
-    li.innerHTML = `<span class="thumb" aria-hidden="true">${icon(f.kind === 'image' ? 'image' : 'file')}</span><div class="t"><div class="n" title="${esc(f.file.name)}">${midName(f.file.name)}</div><div class="m ${cls}">${meta}</div></div>` +
-      (f.status === 'done' ? `<button class="g" type="button" title="Download this file only" aria-label="Download only ${esc(outName(f))}">${icon('download', 'i s')}</button>` : '') +
-      `<button class="x" type="button" aria-label="Remove ${esc(f.file.name)}">${icon('close', 'i s')}</button>` +
+    const warning=f.result && printWarnings(f.result.report)[0]?.replace('Print options','Print settings');
+    li.innerHTML = `<span class="thumb" aria-hidden="true">${icon(f.kind === 'image' ? 'image' : 'file')}</span><div class="t"><div class="n" title="${esc(f.file.name)}">${esc(f.file.name)}</div><div class="m ${cls}">${warning ? '<span class="flag" title="'+esc(warning)+'" aria-label="'+esc(warning)+'">'+icon('alert','i s')+'</span>' : ''}${meta}</div></div>` +
+      (f.status==='done' && state.files.length>1 ? `<button class="save" type="button" title="Download this file" aria-label="Download ${esc(f.file.name)}">${icon('download')}</button>` : '') +
+      `<button class="x"  type="button" aria-label="Remove ${esc(f.file.name)}">${icon('close', 'i s')}</button>` +
       (f.status === 'working' ? `<span class="bar" style="width:${Math.round(f.progress * 100)}%"></span>` : '');
     if (f.thumb) li.querySelector('.thumb').append(f.thumb);
-    li.addEventListener('click', (e) => { if (e.target.closest('.g')) { if (f.status === 'done') download(f); return; } if (e.target.closest('.x')) return removeFile(f.id); if (f.kind && f.id !== state.selected) { state.selected = f.id; state.page = 1; state.showAll = false; render(); renderPreview(); } });
+    li.addEventListener('click', (e) => { if (e.target.closest('.save')) return download(f,li.querySelector('.save')); if (e.target.closest('.x')) return removeFile(f.id); if (f.kind && f.id !== state.selected) { state.selected = f.id; state.page = 1; state.showAll = false; render(); renderPreview(); } });
     li.addEventListener('keydown', (e) => {
       if (e.target !== li) return;
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); li.click(); }
@@ -451,6 +408,8 @@ function renderFiles() {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const sib = e.key === 'ArrowDown' ? li.nextElementSibling : li.previousElementSibling; if (sib) { sib.click(); $(`#files [data-id="${sib.dataset.id}"]`)?.focus(); } }
     });
     ul.insertBefore(li, ul.children[index] || null);
+    if (!f.shown && !reducedMotion.matches) li.animate([{opacity:0,translate:'0 5px'},{opacity:1,translate:'0 0'}],{duration:200});
+    f.shown=true;
   });
   rows.forEach(row => row.remove());
   if (activeRow && !activeRow.isConnected) {
@@ -469,66 +428,20 @@ function renderHead() {
   const f = sel();
   if (!state.files.length) return setHead('Make it print\u2011ready.', '', 'plus', 'Add a file to start.');
   if (!f) return setHead('Nothing to convert.', 'bad', 'alert', 'Add a PDF, PNG or JPG file.');
-  if (f.status === 'error' && f.pdfx) return setHead('PDF/X unavailable', 'bad','alert',esc(f.error)+' Turn off PDF/X in Print options to retry.');
+  if (f.status === 'error' && f.pdfx) return setHead('PDF/X unavailable', 'bad','alert',esc(f.error)+' Turn off PDF/X in Print settings to retry.');
   if (f.status === 'error') return setHead('Couldn’t convert this file.', 'bad', 'alert', esc(f.error) + ' Try removing it and adding it again, or export it again from your design app.');
   if (f.status !== 'done') return setHead('Converting…', '', 'lock', 'On this device. Nothing is uploaded.');
   const r = f.result.report;
-  const issues = printWarnings(r);
+  const issues = printWarnings(r).map(text=>text.replace('Print options','Print settings'));
   if (r.clean === false) return setHead('Incomplete conversion', 'bad', 'alert', esc(issues[0]));
   if (issues.length) return setHead('Check before printing', 'warn', 'alert', esc(issues[0]));
-  return setHead('Converted to CMYK', 'ok', 'check', zipMode() ? `All ${doneFiles().length} files are ready to download.` : 'Your file is ready to download.');
-}
-function printWarnings(r) {
-  const issues = [];
-  const pages = r.checks?.pages || [];
-  const affected = (test) => pages.flatMap((p,i) => test(p) ? [i+1] : []);
-  const where = ids => 'Page' + (ids.length > 1 ? 's ' : ' ') + ids.slice(0,5).join(', ') + (ids.length > 5 ? '…' : '');
-  if (r.clean === false) issues.push('Some parts of this PDF couldn’t be converted. Try PDF/X-1a in Print options.');
-  if (!r.embedded) issues.push('Your file has no colour profile. Ask your print shop if they need one.');
-  const invalid = affected(p => p.invalid);
-  if (invalid.length) issues.push(where(invalid) + ' — the cut lines look wrong. Check the page edges in your design app.');
-  const low = affected(p => p.dpi != null && p.dpi < 250);
-  if (low.length) issues.push(where(low) + ' — some images may look blurry in print. Use sharper originals if possible.');
-  if (r.checks?.fonts.length) {
-    // Subset fonts are named like "ABCDEF+Helvetica"; show the plain name, once.
-    const names = [...new Set(r.checks.fonts.map((n) => n.replace(/^[A-Z]{6}\+/, '')))];
-    const list = names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '');
-    issues.push(names.length === 1
-      ? `Font “${names[0]}” isn’t in this PDF. Export again with fonts embedded.`
-      : `${names.length} fonts aren’t in this PDF (${list}). Export again with fonts embedded.`);
-  }
-  if (r.dpi < 250) issues.push('This image may look blurry at this size. Choose a smaller width in Print options.');
-  if (r.ink > Math.round(C.profile(state.paper).tac * 100 / 255)) issues.push('Some areas may use too much ink. Ask your print shop to check the file.');
-  if (r.unknownProfile) issues.push('We couldn’t read the original colour settings. Compare the colours with your original.');
-  if (r.lostTransparency) issues.push('Some transparent areas may now be visible. Check the downloaded PDF.');
-  if (r.checks?.partial) issues.push('We couldn’t check every page. Review the downloaded PDF before printing.');
-  return issues;
-}
-function checkDetails(r) {
-  const lines = [];
-  if (r.checks) {
-    const pages = r.checks.pages;
-    const sizes = new Set(pages.filter(p => p.width).map(p => p.width + ' × ' + p.height + ' mm'));
-    if (sizes.size) lines.push('Page size after cutting · ' + [...sizes].slice(0,3).join(', ') + (sizes.size > 3 ? '…' : ''));
-    const count = pages.filter(p => p.trim).length;
-    lines.push('Cut line specified on ' + count + ' of ' + pages.length + ' pages.');
-    const bleed = pages.reduce((v,p) => p.bleed == null ? v : Math.min(v,p.bleed), Infinity);
-    lines.push(pages.some(p => p.bleed == null) ? 'Bleed unspecified on ' + (pages.every(p=>p.bleed == null) ? 'all pages.' : 'some pages.') : 'Smallest declared bleed · ' + bleed + ' mm');
-    const dpi = pages.reduce((v,p) => Math.min(v,p.dpi ?? Infinity),Infinity);
-    if (isFinite(dpi)) lines.push('Lowest image resolution · ' + dpi + ' dpi');
-    if (r.checks.fonts.length) lines.push('Fonts to check · ' + r.checks.fonts.slice(0,5).join(', '));
-  }
-  if (r.images) lines.push(plural(r.images,'image') + ' converted.');
-  if (r.greyImages) lines.push(plural(r.greyImages,'image') + ' converted using black ink only.');
-  if (r.masksToClips) lines.push('Image crops were adjusted to keep their shape when printed.');
-  if (r.warnings) lines.push(...r.warnings);
-  if (r.unsupported?.length) lines.push('Parts left unchanged · ' + r.unsupported.join(', '));
-  if (r.outOfRange > .02) lines.push('About ' + Math.round(r.outOfRange*100) + '% of the image may look different in print. Use Compare to see the changes.');
-  if (r.alpha) lines.push('Transparent areas were placed on white.');
-  lines.push(r.embedded ? 'Colour profile included.' : 'Colour profile unavailable.');
-  lines.push('Peak ink ' + (r.checks && !r.flat ? 'in checked colours' : 'before compression') + ' · ' + (r.ink || !r.checks || r.flat ? r.ink + '%' : 'Unknown'));
-  if (r.checks && !r.flat) lines.push(r.inkPartial ? 'Some images and overlapping inks could not be measured.' : 'Overlapping inks may use more.');
-  return lines;
+  const files=state.files;
+  if (files.some(x=>x.status==='working' || x.status==='ready')) return setHead('Converting…','','lock','You can download finished files individually.');
+  const count=files.filter(x=>x.status==='done').length;
+  if (count<files.length) return setHead('Some files failed','bad','alert',count+' of '+files.length+' files ready. Only finished files will download.');
+  if (files.some(x=>x.result.report.clean===false)) return setHead('Incomplete conversion','bad','alert','Select a marked file for details.');
+  if (files.some(x=>printWarnings(x.result.report).length)) return setHead('Check before printing','warn','alert','Select a marked file for details.');
+  return setHead('Converted to CMYK','ok','check',count>1 ? count+' files ready to download' : 'Your file is ready to download.');
 }
 function renderChanges() {
   const f = sel(), sec = $('#chSec');
@@ -540,6 +453,7 @@ function renderChanges() {
     const lab = C.cmykToLab(p, ...n.cmyk.map((v) => v * 255)), rgb = C.labToSrgb(...lab).map((v) => Math.max(0, Math.min(255, Math.round(v))));
     const k = n.cmyk.map((v) => Math.round(v * 100));
     const li = document.createElement('li');
+    const warning=f.result && printWarnings(f.result.report)[0]?.replace('Print options','Print settings');
     li.innerHTML = `<span class="pair"><i style="background:${n.hex}" title="On screen ${n.hex}"></i>${icon('arrow-r', 'i s')}<i style="background:rgb(${rgb.join(',')})" title="In print"></i></span>` +
       `<span class="c">C${k[0]} M${k[1]} Y${k[2]} K${k[3]}</span><span class="d">ΔE ${n.dE.toFixed(1)}</span>`;
     li.setAttribute('aria-label', `${n.hex} prints as cyan ${k[0]}, magenta ${k[1]}, yellow ${k[2]}, black ${k[3]}, change ${n.dE.toFixed(1)}`);
@@ -555,7 +469,7 @@ function renderNotes() {
   const wasOpen = el.dataset.file===String(f?.id) && el.querySelector('details')?.open;
   el.dataset.file=f?.id || ''; el.innerHTML = '';
   if (!f || f.status !== 'done') return;
-  const r = f.result.report, notes = printWarnings(f.result.report).slice(1).map(msg => ['warn',esc(msg)]);
+  const r = f.result.report, notes = printWarnings(f.result.report).slice(1).map(msg => ['warn',esc(msg.replace('Print options','Print settings'))]);
   if (r.flat) notes.push(['','Ask your print shop to check this PDF/X-1a copy before printing.']);
   const checks = document.createElement('details');
   checks.open=!!wasOpen;
@@ -568,28 +482,23 @@ function renderNotes() {
   notes.forEach(([cls, html]) => { const d = document.createElement('div'); d.className = 'note ' + cls; d.innerHTML = html; el.appendChild(d); });
 }
 function renderDownload() {
-  const f = sel(), b = $('#dl'), done = f && f.status === 'done';
-  b.disabled = !done; b.dataset.dl = done ? f.id : '';
-  const ext = done ? f.result.ext : f && f.kind === 'image' ? state.imgfmt : 'pdf';
-  const busy = f && (f.status === 'working' || f.status === 'ready');
-  $('#dlLabel').textContent = !busy ? (done && f.result.report.flat ? 'Download PDF/X-1a' : `Download CMYK ${EXT_LABEL[ext]}`) : f.status === 'working' ? `Converting… ${Math.round(f.progress * 100)}%` : 'Waiting…';
-  b.setAttribute('aria-busy', String(!!busy));
-  $('#dlSize').textContent = done ? fmtSize(f.result.bytes.byteLength) : '';
-  const zip = zipMode();
-  const swap = $('#fmtSwap');
-  // In zip mode the switch covers every image in the zip; otherwise the selected image.
-  const images = zip ? doneFiles().filter((x) => x.kind === 'image').length : f && f.kind === 'image' ? 1 : 0;
-  const what = !zip ? '' : images > 1 ? ' images' : ' the image';
-  swap.hidden = !images;
-  swap.textContent = `Save${what} as ${state.imgfmt === 'tif' ? 'JPG' : 'TIFF'} instead`;
-  if (zip) {
-    const files = doneFiles();
-    b.disabled = false; b.setAttribute('aria-busy', 'false');
-    $('#dlLabel').textContent = `Download all ${files.length} (ZIP)`;
-    $('#dlSize').textContent = fmtSize(files.reduce((t, x) => t + x.result.bytes.byteLength, 0));
-  }
+  const b=$('#dl'), ready=state.files.filter(f=>f.status==='done');
+  const working=state.files.find(f=>f.status==='working');
+  const busy=packing || working || state.files.some(f=>f.status==='ready');
+  const count=ready.length;
+  b.disabled=!!busy || !count;
+  b.setAttribute('aria-busy',String(!!busy));
+  const total=state.files.filter(f=>f.kind).length;
+  let label='Download';
+  if (packing) label='Preparing ZIP…';
+  else if (working) label=total>1 ? 'Converting '+(state.files.filter(f=>f.kind && ['done','error'].includes(f.status)).length+1)+' of '+total+'…' : 'Converting… '+Math.round(working.progress*100)+'%';
+  else if (busy) label='Waiting…';
+  else if (count>1) label='Download '+(count===state.files.length?'all ':'')+count+' files';
+  else if (count) label=ready[0].result.report.flat ? 'Download PDF/X-1a' : 'Download CMYK '+EXT_LABEL[ready[0].result.ext];
+  $('#dlLabel').textContent=label;
+  $('#zipLabel').hidden=!!busy || count<2;
+  $('#dlSize').textContent=busy || !count ? '' : fmtSize(ready.reduce((n,f)=>n+f.result.bytes.byteLength,0));
 }
-
 /* ------------------------------------------------------------ preview: the sheet, the room light, compare */
 let doc = null, docFor = null, renderTok = 0;
 const before = $('#before'), after = $('#after'), sheet = $('#sheet'), area = $('#area');
@@ -650,15 +559,7 @@ async function renderPreview() {
     for (const c of [before, after]) { c.width = src.width; c.height = src.height; }
     before.getContext('2d').drawImage(src, 0, 0);
     // Reuse the rendered first page for a small local thumbnail, even after reconversion.
-    if (!f.thumb && state.page === 1) {
-      const thumb = document.createElement('canvas');
-      const scale = Math.min(108 / src.width, 132 / src.height);
-      thumb.width = Math.max(1, Math.round(src.width * scale));
-      thumb.height = Math.max(1, Math.round(src.height * scale));
-      thumb.getContext('2d').drawImage(src, 0, 0, thumb.width, thumb.height);
-      f.thumb = thumb;
-      $(`#files [data-id="${f.id}"] .thumb`)?.append(thumb);
-    }
+    if (state.page === 1) thumbnail(f,src);
     // room light: the sheet itself, tiny, blurred far out behind everything
     const env = $('#env'), ectx = env.getContext('2d'); env.width = 48; env.height = Math.min(256, Math.max(16, Math.round(48 * src.height / src.width)));
     ectx.drawImage(src, 0, 0, env.width, env.height);
@@ -743,7 +644,7 @@ document.addEventListener('keydown', (e) => {
   if ($('dialog[open]')) return;
   const mod = MAC ? e.metaKey : e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); $('#pick').click(); }
-  else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (!$('#dl').disabled) $('#dl').click(); }
+  else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); $('#dl').click(); }
   else if (!mod && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest('input,button,[role=option],dialog') && doc && !$('#pager').hidden) {
     e.preventDefault(); $(e.key === 'ArrowLeft' ? '#prev' : '#next').click();
   }

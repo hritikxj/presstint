@@ -134,19 +134,11 @@ section h3{font-size:16px;font-weight:620;letter-spacing:-.014em;line-height:1.3
 .file[aria-selected=true]{border-color:var(--text2)}
 .files.one .file[aria-selected=true]{border-color:transparent}
 .file .t{flex:1;min-width:0}
-.file .n{font-size:15px;font-weight:590;line-height:1.3;white-space:nowrap;display:flex;min-width:0}
-.file .n .a{overflow:hidden;text-overflow:ellipsis;min-width:0;white-space:pre}
-.file .n .b{flex:none;white-space:pre}
+.file .n{font-size:15px;font-weight:590;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .file .m{font-size:14px;font-weight:500;line-height:1.3;color:var(--text2);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .file .m.bad{color:var(--bad);white-space:normal}
 .file .x{all:unset;flex:none;width:28px;height:28px;border-radius:999px;background:var(--track);color:var(--text2);display:grid;place-items:center;cursor:pointer}
 .file .x:hover{color:var(--text)}
-.file .g{all:unset;flex:none;width:28px;height:28px;border-radius:999px;background:var(--track);color:var(--text);display:none;place-items:center;cursor:pointer;position:relative}
-.file .g::before{content:"";position:absolute;inset:-8px -4px}
-.file .g:hover{background:var(--sel)}
-.file .g:focus-visible{outline:2px solid var(--focus)}
-.files.zip .file[aria-selected=true] .g{display:grid}
-.files.zip .file[aria-selected=true]{gap:7px;padding-inline:10px}
 .file .x:focus-visible{outline:2px solid var(--focus)}
 .file .bar{position:absolute;left:0;bottom:0;height:3px;background:var(--text);opacity:.5;transition:width .25s}
 .file-heading,.file-heading h3,.add{display:flex;align-items:center}
@@ -179,8 +171,6 @@ section h3{font-size:16px;font-weight:620;letter-spacing:-.014em;line-height:1.3
 .dl:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 .dl[disabled]{opacity:.35;cursor:default}
 .dl .sz{opacity:.6;font-weight:500;font-size:14px}
-.dl-all{all:unset;cursor:pointer;text-align:center;font-size:14px;font-weight:590;color:var(--text);padding:4px;text-decoration:underline;text-decoration-color:var(--dash);text-underline-offset:4px}
-.dl-all:hover{color:var(--text)}
 
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:16px;max-width:calc(100% - 32px);padding:8px 8px 8px 20px;border-radius:999px;font-size:15px;font-weight:500;line-height:1.3}
 .toast span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -236,7 +226,7 @@ section h3{font-size:16px;font-weight:620;letter-spacing:-.014em;line-height:1.3
   .insp{height:auto;max-height:none;margin:24px auto 0;max-width:640px;overflow:clip;border-radius:32px;padding:28px;gap:28px}
   .scroll{display:contents}
   .scroll>*,.foot{position:relative;z-index:1}
-  .head{order:1}.scroll>section:nth-of-type(1){order:2}.scroll>section:nth-of-type(2){order:3}#imgSec{order:4}
+  .head{order:1}.scroll>section:nth-of-type(1){order:2}.scroll>section:nth-of-type(2){order:3}
   /* Fitts: on touch layouts the main action lives in the thumb zone, pinned to the bottom edge (once there is a file) */
   .foot{position:fixed;left:0;right:0;bottom:0;z-index:15;padding:12px var(--right) calc(32px + env(safe-area-inset-bottom)) var(--left);
     background:var(--glass);-webkit-backdrop-filter:blur(40px) saturate(1.6);backdrop-filter:blur(40px) saturate(1.6);border-top:1px solid var(--rim);box-shadow:0 -8px 24px -12px rgba(0,0,0,.18);align-items:center}
@@ -244,7 +234,7 @@ section h3{font-size:16px;font-weight:620;letter-spacing:-.014em;line-height:1.3
   .foot .dl{min-height:56px;font-size:17px}
   body:not(.has-files) .foot{display:none}
   body.has-files .toast{bottom:calc(var(--bar,96px) + 12px)}
-  #report{order:6}
+  #chSec{order:6}#report{order:7}
 }
 /* phones */
 @media (max-width:640px){
@@ -282,8 +272,8 @@ section h3{font-size:16px;font-weight:620;letter-spacing:-.014em;line-height:1.3
 .knob,.chip,.chip svg,.file .x,.add,.dl,.pager button,.file{transition:scale .18s var(--settle),translate .18s var(--settle),background-color .18s,color .18s,opacity .18s,border-color .18s}
 .drop>*{pointer-events:none}
 .chip svg,.add svg{transition:rotate .26s var(--settle)}
-.more,.dl-all,.toast button,#aboutDlg .close,.credit button{transition:scale .16s var(--settle),color .16s,opacity .16s}
-:is(.more,.dl-all,.toast button,#aboutDlg .close,.credit button):active{scale:.97}
+.more,.toast button,#aboutDlg .close,.credit button{transition:scale .16s var(--settle),color .16s,opacity .16s}
+:is(.more,.toast button,#aboutDlg .close,.credit button):active{scale:.97}
 @media(hover:hover){
  .add:hover svg,.add.over svg{rotate:90deg}
  .pager button:enabled:hover,.toast button:hover,#aboutDlg .close:hover{scale:1.035}
@@ -350,7 +340,7 @@ section h3{font-size:16px;font-weight:620;letter-spacing:-.014em;line-height:1.3
 .pager{gap:14px}
 .under{max-width:100%}
 @media(min-width:961px){.under{translate:0 var(--caption-offset,0px)}}
-.more,.dl-all,.toast button,#aboutDlg .close{min-height:44px;box-sizing:border-box}
+.more,.toast button,#aboutDlg .close{min-height:44px;box-sizing:border-box}
 button:focus-visible,.file:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .toast{width:max-content}
 .msg,.note,.status,.file .bad{overflow-wrap:anywhere}
@@ -375,7 +365,6 @@ button:focus-visible,.file:focus-visible{outline:2px solid var(--focus);outline-
  .drop .chip{min-height:54px;justify-content:center;width:min(100%,320px)}
  .foot{gap:2px}
  .foot .dl{order:1;padding-inline:10px}
- .foot .dl-all{padding:0}
  .dl .sz{white-space:nowrap}
  body.has-files{padding-bottom:var(--bar,96px)}
  body.has-files :focus{scroll-margin-bottom:calc(var(--bar,96px) + 12px)}
@@ -460,8 +449,6 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
  .has-files .view button{min-height:44px;padding-block:8px}
  .has-files .foot{flex-direction:row;justify-content:center;padding-block:6px calc(32px + env(safe-area-inset-bottom));gap:12px}
  .foot .dl{min-height:50px}
- .foot .dl-all{width:auto;flex:none;white-space:nowrap}
- .foot:has(.dl-all:not([hidden])) .dl{max-width:480px}
  .under{margin-top:8px}
 }
 @media(max-height:440px){
@@ -535,23 +522,122 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
 .scroll details p{color:var(--text2);margin:0 0 12px}
 .head #title{font-size:clamp(26px,2.25vw,32px);text-wrap:balance}
 #options{order:5}
-#report{order:6}
-#options>section,#options>.printer{margin:4px 0 18px}
-#options>section h3{margin:0 0 9px}
-#options .printer{border-top:1px solid var(--dash);padding-top:12px}
-#options .printer label{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600}
-#options .printer button,#options .printer input[type=number]{color:var(--text);border:1px solid var(--rim);font:inherit;background:var(--row);border-radius:12px;padding:8px 12px;min-height:44px}
-#options .printer button{cursor:pointer;font-weight:600;margin-bottom:10px;transition:background .18s}
-#options .printer button:hover{background:var(--track)}
-#options .printer button:disabled{opacity:.5;cursor:default}
+#chSec{order:6}#report{order:7}
+#options label{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600}
+#options button:not([data-v]),#options input[type=number]{color:var(--text);border:1px solid var(--rim);font:inherit;background:var(--row);border-radius:12px;padding:8px 12px;min-height:44px}
+#options button:not([data-v]){cursor:pointer;font-weight:600;margin-bottom:10px;transition:background .18s}
+#options button:not([data-v]):hover{background:var(--track)}
+#options button:not([data-v]):disabled{opacity:.5;cursor:default}
 #options input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--text)}
 #options .dimensions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
 #options .dimensions label{display:block;font-size:13px;min-width:0}
 #options input[type=number]{width:100%;margin-top:5px;font-size:16px}
-#options .printer>div{border-bottom:1px solid var(--dash);margin-bottom:12px}
+#options>div{border-bottom:1px solid var(--dash);margin-bottom:12px}
 #paper:not(:has([aria-pressed=true]))::before{opacity:0}
 #paperNote{overflow-wrap:anywhere}
 #chooseProfile{width:100%}
+/* Batch actions */
+.insp .file{padding:8px 4px 8px 10px;gap:6px}
+.file[aria-selected=true]{border-color:color-mix(in srgb,var(--text) 32%,transparent)}
+.file .t{margin-left:3px}
+.file .save,.file .x{display:grid;place-items:center;flex:none;border:0;color:var(--text2);width:36px;height:40px;background:transparent;border-radius:12px;padding:0;cursor:pointer;transition:background .16s,color .16s,scale .16s}
+.file .save{margin-right:-6px;color:var(--text)}
+.file .x::before{display:none}
+.file .save:hover,.file .x:hover{background:var(--track)}
+.file .save:active{scale:.92}
+.file .save:focus-visible,.file .x:focus-visible{outline-offset:-3px}
+.file .flag{color:var(--warn);vertical-align:-2px;margin-right:4px}
+.file .m{font-size:12px}
+.insp .status.ok{color:color-mix(in srgb,var(--ok) 80%,var(--text))}
+.insp .status.ok svg{padding:0;background:none;color:currentColor;stroke-width:2.4}
+.scroll{scrollbar-color:color-mix(in srgb,var(--text) 16%,transparent) transparent}
+.scroll summary{list-style:none;display:flex;align-items:center;justify-content:space-between}
+.scroll summary::-webkit-details-marker{display:none}
+.scroll summary::after{content:"";width:7px;height:7px;border:solid var(--text2);border-width:0 1.7px 1.7px 0;transform:rotate(45deg);margin-right:4px}
+.scroll details[open] summary::after{transform:rotate(225deg)}
+@media(prefers-reduced-motion:no-preference){
+ .scroll summary::after{transition:transform .22s var(--settle)}
+ @supports (interpolate-size:allow-keywords){
+  .scroll details{interpolate-size:allow-keywords}
+  .scroll details::details-content{height:0;overflow:clip;opacity:0;transition:height .24s var(--settle),opacity .18s,content-visibility .24s allow-discrete}
+  .scroll details[open]::details-content{height:auto;opacity:1}
+ }
+}
+#imgSec{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;min-height:48px}
+#h-img{font-size:14px;margin:0}
+#mixed{font-size:12px;color:var(--text2)}
+#imgfmt{width:46%;max-width:166px}
+#imgfmt button{font-size:14px;font-weight:600;min-height:36px;padding:4px}
+#zipLabel{font-size:11px;letter-spacing:.04em;opacity:.75}
+#zipError{color:var(--bad);font-size:13px}
+.insp .dl{gap:6px;padding-inline:8px;min-height:52px}
+.insp .dl[aria-busy=true]{opacity:.76}
+@media(max-width:960px),(pointer:coarse){
+ .file .save,.file .x{width:44px;height:44px}
+ #imgfmt button{min-height:44px}
+}
+@media(max-width:960px){
+ .insp .dl{min-height:56px;font-size:16px}
+ #imgSec{margin-bottom:5px}
+}
+@media(max-width:1199px) and (min-width:961px),(max-width:380px){
+ .insp .dl{font-size:14px}
+ .file .n{font-size:14px}
+ .file .m{white-space:normal}
+}
+@media(min-width:520px) and (max-width:960px) and (max-height:500px){
+ #imgSec{margin:0;width:48%}
+ .foot:has(#imgSec:not([hidden])) .dl{width:50%;font-size:14px}
+ .foot .dl .sz{display:none}
+}
+
+#options section{padding:6px 0 16px}
+#options #paperNote{margin:0}
+#paperSummary{margin-left:auto;padding-right:12px;font-size:13px;font-weight:500;color:var(--text2)}
+#options[open] #paperSummary{visibility:hidden}
+.insp .file .n{font-size:14px;line-height:1.35;font-weight:560}
+.insp .file .m{font-size:12.5px}
+.file .thumb canvas{object-fit:cover}
+.file .thumb{border-radius:7px}
+.file .save .i{width:17px;height:17px}
+.file .x .i{width:15px;height:15px}
+#zipLabel{font-size:10px;font-weight:650;letter-spacing:.04em;padding:2px 4px;border-radius:5px;background:color-mix(in srgb,currentColor 12%,transparent)}
+#dlLabel{white-space:nowrap}
+.insp .dl{padding-block:10px}
+#imgfmt{border-radius:14px}
+#imgfmt::before{border-radius:10px}
+#imgfmt button{line-height:1.2}
+#options summary,#report summary{font-weight:550}
+.insp .scroll{gap:16px}
+.insp #report{margin-top:-6px}
+@media(min-width:961px){
+ .insp .scroll{padding-block:22px 16px}
+ .insp .foot{padding-top:12px}
+ .insp .head #title{font-size:clamp(26px,2vw,30px)}
+}
+@media(max-width:960px){
+ .insp{gap:18px}
+ #imgSec{max-width:640px}
+ .insp .file .t{margin-left:1px}
+}
+@media(max-width:380px),(min-width:961px) and (max-width:1199px){
+ .insp .dl{gap:4px;font-size:14px}
+ .insp .dl .sz{font-size:12px}
+ #imgfmt{width:48%}
+ .insp .file .m{font-size:12px}
+}
+@media(max-width:355px){
+ .insp .file .n{font-size:13px}
+ .insp .file{padding-inline:6px 0;gap:4px}
+ .file .save{margin-right:-4px}
+ #mixed{font-size:11px}
+}
+@media(min-width:520px) and (max-width:640px) and (max-height:500px){
+ #mixed{font-size:11px}
+ #h-img{font-size:13px}
+ #imgfmt button{font-size:12px;padding:0}
+ .insp .foot .dl{font-size:13px;gap:4px}
+}
 /*SUPPORT_CSS*/
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 
@@ -638,9 +724,8 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
         <input id="pick" hidden type="file" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
       </section>
 
-
       <details id="options">
-        <summary>More options</summary>
+        <summary>Print settings <span id="paperSummary">Coated</span></summary>
       <section aria-labelledby="h-paper">
         <h3 id="h-paper">Paper type</h3>
         <div class="seg" id="paper" role="group" aria-labelledby="h-paper">
@@ -650,14 +735,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
         <p class="cap" id="paperNote" title="Keep this profile unless your printer requests another.">FOGRA39</p>
         <p class="paper-hint" id="paperHint" hidden>Plain paper prints softer colours and greyer blacks. For posters and photos, Coated usually looks better.</p>
       </section>
-      <section aria-labelledby="h-img" id="imgSec" hidden>
-        <h3 id="h-img">Image format</h3>
-        <div class="seg" id="imgfmt" role="group" aria-labelledby="h-img">
-          <button data-v="jpg" aria-pressed="true"><b>JPG</b><small>Widely accepted</small></button>
-          <button data-v="tif" aria-pressed="false"><b>TIFF</b><small>No compression</small></button>
-        </div>
-      </section>
-        <div class="printer">
+
         <div id="sizeOptions" hidden>
           <div class="dimensions">
             <label>Width (mm)<input id="mm" type="number" step="any" min="0.01" inputmode="decimal"></label>
@@ -678,7 +756,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
         <button type="button" id="chooseProfile">Choose printer profile</button>
         <input type="file" id="profileFile" accept=".icc,.icm" hidden>
         <p role="status" id="profileHint">Optional. Use an ICC file from your printer for all files.</p>
-        </div>
+      </details>
       <section aria-labelledby="h-ch" id="chSec" hidden>
         <h3 id="h-ch">Colour changes</h3>
         <p class="body" id="chBody"></p>
@@ -687,12 +765,20 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
         <p class="cap" id="chNote"></p>
         <button class="more" id="chMore" type="button" hidden></button>
       </section>
-      </details>
+
       <div class="notes" id="report"></div>
     </div>
     <div class="foot">
-      <button class="dl" id="dl" type="button" disabled><svg class="i"><use href="#i-download"/></svg><span id="dlLabel">Download CMYK PDF</span><span class="sz" id="dlSize"></span></button>
-      <button class="dl-all" id="fmtSwap" type="button" hidden></button>
+      <section id="imgSec" hidden>
+        <div><h3 id="h-img">Image format</h3><small id="mixed" hidden>PDFs stay as PDF.</small></div>
+        <div class="seg" id="imgfmt" role="group" aria-labelledby="h-img">
+          <button data-v="jpg" aria-pressed="true" title="Smaller file">JPG</button>
+          <button data-v="tif" aria-pressed="false" title="Print quality">TIFF</button>
+        </div>
+      </section>
+      <span id="zipError" role="alert" hidden>Couldn’t create the ZIP. Download files individually.</span>
+      <button class="dl" id="dl" type="button" disabled><svg class="i"><use href="#i-download"/></svg><span id="dlLabel">Download CMYK PDF</span><span id="zipLabel" hidden>ZIP</span><span class="sz" id="dlSize"></span></button>
+
     </div>
   </aside>
 </div>
@@ -705,7 +791,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
   <div class="dialog-copy">
   <p>Colours are converted with this tool’s own profiles, built from Fogra’s published measurements of standard print conditions: coated paper (FOGRA39, or the newer FOGRA51) and uncoated paper (FOGRA52). They use relative colorimetric rendering with black point compensation, the same approach professional design tools use.</p>
   <p>Colours that ink can't reach, like neon greens or electric violets, are moved to the <b>closest colour ink can print</b>, keeping the hue steady and as much richness as the paper allows. The ΔE 2000 figure shows how visible the change is. Pure greys print with black ink only so they stay neutral. Black text uses 100% black so it stays crisp, while large black areas get a rich black that matches the blacks in photos.</p>
-  <p>By default, PDFs keep their structure. Text stays text, vectors stay vectors, and Figma's cropping masks become equivalent clipping paths so they print correctly when scaled. Print options lets you use a printer’s ICC profile or make a flattened PDF/X-1a copy. Ask your printer to verify that copy before production. Print checks read the declared bleed boundaries and cannot verify artwork beyond the cut line.</p>
+  <p>By default, PDFs keep their structure. Text stays text, vectors stay vectors, and Figma's cropping masks become equivalent clipping paths so they print correctly when scaled. Print settings lets you use a printer’s ICC profile or make a flattened PDF/X-1a copy. Ask your printer to verify that copy before production. Print checks read the declared bleed boundaries and cannot verify artwork beyond the cut line.</p>
   <p>Everything runs in this browser tab. The page is technically blocked from sending data anywhere, and it keeps working with your internet turned off. Previews are an on-screen simulation; for critical colour, ask your print shop for a hard proof.</p>
   <p>Made by Hritik Jasnani, open source under the MIT licence. Built with <a href="https://pdf-lib.js.org" rel="noreferrer">pdf-lib</a>, <a href="https://mozilla.github.io/pdf.js/" rel="noreferrer">pdf.js</a> and <a href="https://www.littlecms.com" rel="noreferrer">Little CMS</a>. Colour profiles built from data published by <a href="https://fogra.org" rel="noreferrer">Fogra</a>. Presstint isn’t affiliated with Fogra.</p>
   </div>

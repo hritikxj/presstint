@@ -12,3 +12,5 @@ OpenJPEG and JBIG2 decoders included in pdf.js.
 
 The colour profiles are built from Fogra's FOGRA39, FOGRA51 and FOGRA52 characterisation data
 (https://fogra.org). The data isn't included in this repository.
+
+- **fflate** 0.8.2 by Arjun Barrett, MIT. The web build includes its licence with the offline ZIP worker.

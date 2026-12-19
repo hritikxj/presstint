@@ -37,6 +37,21 @@ self.onmessage = async (e) => {
     } catch (e) { self.postMessage({type:'profile',error:e.message}); }
     return;
   }
+  if (m.type === 'merge') {
+    // several PDFs -> one, a page after another (the Figma plugin's Single PDF; colours are converted afterwards)
+    try {
+      await ready;
+      const out = await PDFLib.PDFDocument.create();
+      for (const b of m.files) {
+        const src = await PDFLib.PDFDocument.load(new Uint8Array(b));
+        for (const page of await out.copyPages(src, src.getPageIndices())) out.addPage(page);
+      }
+      const bytes = await out.save();
+      const buf = bytes.buffer.byteLength === bytes.byteLength ? bytes.buffer : bytes.slice().buffer;
+      self.postMessage({ type: 'merged', id: m.id, bytes: buf }, [buf]);
+    } catch (err) { self.postMessage({ type: 'merged', id: m.id, error: String(err && err.message || err) }); }
+    return;
+  }
   if (m.type === 'convert') {
     const C = self.CMYK;
     const progress = (stage, done, total) => self.postMessage({ type: 'progress', id: m.id, stage, done, total });

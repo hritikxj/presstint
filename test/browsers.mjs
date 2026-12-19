@@ -121,6 +121,25 @@ try {
     } else detail += ' · ' + (r.error || '');
     check(ok, `${browser}: ${label} · ${detail}`);
   }
+  // two files: the main button saves one ZIP built in a worker (the worker's blob address is revoked straight away)
+  {
+    const r = await b.run(`${helpers}
+      await clear(); await add(${JSON.stringify(path.basename(pdfFile))}, 'application/pdf', ${JSON.stringify(b64(pdfFile))});
+      await add(${JSON.stringify(path.basename(pngFile))}, 'image/png', ${JSON.stringify(b64(pngFile))});
+      await wait(() => { const st = [...document.querySelectorAll('#files .file')].map((x) => x.dataset.status); return st.length === 2 && st.every((x) => x === 'done' || x === 'error'); });
+      await new Promise((r) => setTimeout(r, 500));
+      const label = $('#dlLabel').textContent, saves = document.querySelectorAll('.file .save').length;
+      let file = null, error = '';
+      try { file = await download(); } catch (e) { error = e.message + ($('#zipError').hidden ? '' : ' · ' + $('#zipError').textContent); }
+      return { label, saves, file, error };`);
+    let names = [];
+    if (r.file) {
+      const zp = path.join(outDir, 'download-all.zip'); fs.writeFileSync(zp, Buffer.from(r.file, 'base64'));
+      const { execFileSync } = await import('child_process');
+      try { const [bad, list] = JSON.parse(execFileSync('python3', ['-I', '-c', 'import zipfile,sys,json; z=zipfile.ZipFile(sys.argv[1]); print(json.dumps([z.testzip(), z.namelist()]))', zp]).toString()); names = bad === null ? list : []; } catch { names = []; }
+    }
+    check(names.length === 2 && r.saves === 2, `${browser}: two files download as one ZIP · ${r.label} · ${names.join(' | ') || r.error || 'not a valid zip'}`);
+  }
   // the preview of the last file, a few seconds later: picture drawn, status text present
   const view = await b.run(`await new Promise((r) => setTimeout(r, 6000)); const sheet = document.querySelector('#sheet'), cvs = sheet ? [...sheet.querySelectorAll('canvas')] : [];
     return { status: document.querySelector('#status')?.textContent.trim(), sheetHidden: sheet?.hidden, canvases: cvs.map((c) => c.width + 'x' + c.height), msg: document.querySelector('.sheet-area')?.innerText.slice(0, 80) };`);
