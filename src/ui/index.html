@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Privacy: this page may not contact any server. All conversion runs locally in the browser. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'wasm-unsafe-eval' 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src blob: data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'wasm-unsafe-eval' 'unsafe-inline' blob: https://static.cloudflareinsights.com; worker-src blob:; style-src 'unsafe-inline'; img-src blob: data:; font-src 'none'; connect-src https://cloudflareinsights.com; media-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <!--ICONS-->
@@ -798,7 +798,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
   <p>Colours are converted with this tool’s own profiles, built from Fogra’s published measurements of standard print conditions: coated paper (FOGRA39, or the newer FOGRA51) and uncoated paper (FOGRA52). They use relative colorimetric rendering with black point compensation, the same approach professional design tools use.</p>
   <p>Colours that ink can't reach, like neon greens or electric violets, are moved to the <b>closest colour ink can print</b>, keeping the hue steady and as much richness as the paper allows. The ΔE 2000 figure shows how visible the change is. Pure greys print with black ink only so they stay neutral. Black text uses 100% black so it stays crisp, while large black areas get a rich black that matches the blacks in photos.</p>
   <p>By default, PDFs keep their structure. Text stays text, vectors stay vectors, and Figma's cropping masks become equivalent clipping paths so they print correctly when scaled. Print settings lets you use a printer’s ICC profile or make a flattened PDF/X-1a copy. Ask your printer to verify that copy before production. Print checks read the declared bleed boundaries and cannot verify artwork beyond the cut line.</p>
-  <p>Everything runs in this browser tab. The page is technically blocked from sending data anywhere, and it keeps working with your internet turned off. Previews are an on-screen simulation; for critical colour, ask your print shop for a hard proof.</p>
+  <p>Everything runs in this browser tab: your files are never uploaded, and it keeps working with your internet turned off. The only thing the page can send is an anonymous visit count to Cloudflare Web Analytics, which uses no cookies. Previews are an on-screen simulation; for critical colour, ask your print shop for a hard proof.</p>
   <p>Made by Hritik Jasnani, open source under the MIT licence. Built with <a href="https://pdf-lib.js.org" rel="noreferrer">pdf-lib</a>, <a href="https://mozilla.github.io/pdf.js/" rel="noreferrer">pdf.js</a> and <a href="https://www.littlecms.com" rel="noreferrer">Little CMS</a>. Colour profiles built from data published by <a href="https://fogra.org" rel="noreferrer">Fogra</a>. Presstint isn’t affiliated with Fogra.</p>
   </div>
   <form method="dialog"><button class="close">Done</button></form>

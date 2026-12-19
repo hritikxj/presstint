@@ -67,7 +67,9 @@ if (ok) {
   ok = ok && !!got;
 }
 const reqs = events.filter((e) => e.method === 'Network.requestWillBeSent').map((e) => e.params.request.url);
-const external = reqs.filter((u) => !/^(file|blob|data):/.test(u) && u !== page);
+// Cloudflare Web Analytics (cookieless visit counts) is the only allowed outside traffic.
+const analytics = /^https:\/\/(static\.)?cloudflareinsights\.com\//;
+const external = reqs.filter((u) => !/^(file|blob|data):/.test(u) && u !== page && !analytics.test(u));
 const consoleErrors = events.filter((e) => (e.method === 'Runtime.exceptionThrown') || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error')).map((e) => JSON.stringify(e.params).slice(0, 200));
 console.log('requests seen:', reqs.length, '| external (must be 0):', external.length, external.slice(0, 5));
 console.log('console errors:', consoleErrors.length, consoleErrors.slice(0, 3));
