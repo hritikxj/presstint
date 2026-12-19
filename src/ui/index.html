@@ -134,7 +134,9 @@ section h3{font-size:16px;font-weight:620;letter-spacing:-.014em;line-height:1.3
 .file[aria-selected=true]{border-color:var(--text2)}
 .files.one .file[aria-selected=true]{border-color:transparent}
 .file .t{flex:1;min-width:0}
-.file .n{font-size:15px;font-weight:590;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file .n{font-size:15px;font-weight:590;line-height:1.3;white-space:nowrap;display:flex;min-width:0}
+.file .n .a{overflow:hidden;text-overflow:ellipsis;min-width:0;white-space:pre}
+.file .n .b{flex:none;white-space:pre}
 .file .m{font-size:14px;font-weight:500;line-height:1.3;color:var(--text2);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .file .m.bad{color:var(--bad);white-space:normal}
 .file .x{all:unset;flex:none;width:28px;height:28px;border-radius:999px;background:var(--track);color:var(--text2);display:grid;place-items:center;cursor:pointer}
@@ -593,7 +595,11 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
 
 #options section{padding:6px 0 16px}
 #options #paperNote{margin:0}
-#paperSummary{margin-left:auto;padding-right:12px;font-size:13px;font-weight:500;color:var(--text2)}
+#paperSummary,#chCount{margin-left:auto;padding-right:12px;font-size:13px;font-weight:500;color:var(--text2)}
+#chSec .changes li{background:var(--track)}
+#chSec .ch-head{padding-top:2px}
+#chSec .more{margin:0 0 8px}
+#chSec summary{font-weight:550}
 #options[open] #paperSummary{visibility:hidden}
 .insp .file .n{font-size:14px;line-height:1.35;font-weight:560}
 .insp .file .m{font-size:12.5px}
@@ -757,14 +763,14 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
         <input type="file" id="profileFile" accept=".icc,.icm" hidden>
         <p role="status" id="profileHint">Optional. Use an ICC file from your printer for all files.</p>
       </details>
-      <section aria-labelledby="h-ch" id="chSec" hidden>
-        <h3 id="h-ch">Colour changes</h3>
+      <details id="chSec" hidden>
+        <summary>Colour changes <span id="chCount"></span></summary>
         <p class="body" id="chBody"></p>
         <div class="ch-head" aria-hidden="true"><span>On screen → In print</span><span>Change</span></div>
         <ul class="changes" id="changes"></ul>
         <p class="cap" id="chNote"></p>
         <button class="more" id="chMore" type="button" hidden></button>
-      </section>
+      </details>
 
       <div class="notes" id="report"></div>
     </div>

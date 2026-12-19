@@ -33,6 +33,10 @@ await sleep(300);
 check('download button shows progress while converting', /Converting|Waiting/.test(await ev("document.querySelector('#dlLabel').textContent")), await ev("document.querySelector('#dlLabel').textContent"));
 check('two files convert on their own', (await waitAll()) === 'done,done', await statuses());
 check('images section appears with an image file', await ev("!document.querySelector('#imgSec').hidden"));
+{ // ALREADY_CMYK=1 when the PDF passed in is already CMYK; otherwise the label must not appear
+  const meta = await ev("document.querySelector('#files .file .m').textContent"), title = await ev("document.querySelector('#title').textContent");
+  check(process.env.ALREADY_CMYK ? 'an already-CMYK PDF says so on its row' : 'a converted PDF is not called already CMYK', meta.includes('Already CMYK') === !!process.env.ALREADY_CMYK && title !== 'Already CMYK', meta + ' | ' + title);
+}
 check('mixed ZIP download', await ev("!document.querySelector('#zipLabel').hidden && !document.querySelector('#mixed').hidden && document.querySelectorAll('.file .save').length===2"));
 {
   // the ZIP holds exactly the files the row buttons save, byte for byte
@@ -128,6 +132,7 @@ check('selecting the image retains batch download', (await ev("document.querySel
 await ev("document.querySelectorAll('#files .file')[1].querySelector('.x').click()");
 await sleep(800);
 check('remove leaves one file, selects the PDF', (await statuses()) === 'done' && (await ev("document.querySelector('#dlLabel').textContent")) === 'Download CMYK PDF');
+if (process.env.ALREADY_CMYK) check('alone, the heading says Already CMYK', (await ev("document.querySelector('#title').textContent + ' | ' + document.querySelector('#status').textContent")) === 'Already CMYK | Nothing needed converting. The colours are unchanged.', await ev("document.querySelector('#title').textContent + ' | ' + document.querySelector('#status').textContent"));
 check('images section hides again', await ev("document.querySelector('#imgSec').hidden"));
 check('undo toast appears', await ev("!document.querySelector('#toast').hidden && document.querySelector('#toastText').textContent.startsWith('Removed')"));
 await ev("document.querySelector('#undo').click()"); await sleep(600);
@@ -178,10 +183,27 @@ await send('Page.reload'); for (let i = 0; i < 80 && (await ev('document.documen
 }
 // Reduced motion should skip both the workspace snapshot and the proof animations.
 await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+await sleep(300);   // let the page see the setting before a file arrives
 const picker = await send('DOM.querySelector', { nodeId: (await send('DOM.getDocument')).result.root.nodeId, selector: '#pick' });
 await send('DOM.setFileInputFiles', { nodeId: picker.result.nodeId, files: [png] });
 for (let i = 0; i < 100 && await ev("document.querySelector('#sheet').hidden"); i++) await sleep(50);
-check('reduced motion opens the proof without animations', await ev("!document.querySelector('#sheet').hidden && !document.getAnimations().length"));
+{
+  const moving = await ev("document.getAnimations().map(a => (a.animationName || a.transitionProperty || a.constructor.name) + ' on ' + (a.effect?.pseudoElement || '') + (a.effect?.target?.id ? '#' + a.effect.target.id : a.effect?.target?.className || a.effect?.target?.tagName)).join('; ')");
+  check('reduced motion opens the proof without animations', await ev("!document.querySelector('#sheet').hidden") && !moving, moving);
+}
+{ // a JPG that is already CMYK: a calm notice, not a failure
+  const { default: C } = await import('./node-env.mjs');
+  const jp = path.resolve('test/out/already-cmyk.jpg'); fs.mkdirSync(path.dirname(jp), { recursive: true });
+  fs.writeFileSync(jp, C.jpeg.encodeCmyk(new Uint8Array(16 * 16 * 4).fill(120), 16, 16, 90));
+  const before = await ev("document.querySelectorAll('#files .file').length");
+  const pk = await send('DOM.querySelector', { nodeId: (await send('DOM.getDocument')).result.root.nodeId, selector: '#pick' });
+  await send('DOM.setFileInputFiles', { nodeId: pk.result.nodeId, files: [jp] });
+  for (let i = 0; i < 100 && (await ev("[...document.querySelectorAll('#files .file')].at(-1)?.dataset.status")) !== 'error'; i++) await sleep(100);
+  await ev("[...document.querySelectorAll('#files .file')].at(-1).click()"); await sleep(500);
+  const got = await ev("JSON.stringify({ n: document.querySelectorAll('#files .file').length, row: [...document.querySelectorAll('#files .file')].at(-1).querySelector('.m').textContent, red: [...document.querySelectorAll('#files .file')].at(-1).querySelector('.m').classList.contains('bad'), title: document.querySelector('#title').textContent, cls: document.querySelector('#status').className })");
+  const g = JSON.parse(got);
+  check('a CMYK JPG gets a calm Already CMYK notice', g.n === before + 1 && g.row === 'Already CMYK' && !g.red && g.title === 'Already CMYK' && /\bok\b/.test(g.cls), got);
+}
 check('no script errors', errors.length === 0, errors.join(' | ').slice(0, 300));
 console.log(fails ? `INTERACT FAIL (${fails})` : 'INTERACT PASS');
 chrome.kill(); setTimeout(() => { try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} process.exit(fails ? 1 : 0); }, 800);

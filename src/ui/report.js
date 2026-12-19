@@ -26,6 +26,11 @@ function printWarnings(r) {
   if (r.checks?.partial) issues.push('We couldn’t check every page. Review the downloaded PDF before printing.');
   return issues;
 }
+// A PDF where nothing had to change: no colours, images, gradients or transparency groups were converted.
+function alreadyCmyk(r) {
+  return !!r.checks && !r.flat && r.clean !== false &&
+    !(r.colours || r.images || r.shadings || r.other || r.groups || r.masksToClips);
+}
 function checkDetails(r) {
   const lines = [];
   if (r.checks) {

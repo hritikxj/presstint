@@ -36,8 +36,12 @@ for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.pdf') && !x.inclu
     r.look = sum / n;
   }
   // mesh gradients blend between their points in CMYK after conversion (as in Illustrator), so only their points match exactly
-  const ok = r.clean && after.total === 0 && (!gs || r.look < (f.startsWith('mesh') ? 10 : 3));
+  // the "Already CMYK" label: every fixture changes something, and converting the result again changes nothing
+  const changed = (x) => !!(x.colours || x.images || x.shadings || x.other || x.groups || x.masksToClips);
+  const again = (await C.convertPdf(bytes, 'coated')).report;
+  const counted = changed(r) && !changed(again);
+  const ok = counted && r.clean && after.total === 0 && (!gs || r.look < (f.startsWith('mesh') ? 10 : 3));
   if (!ok) fail++;
-  console.log((ok ? 'PASS ' : 'FAIL ') + f.padEnd(30) + ` clean ${r.clean} | RGB left ${after.total} | look change ${look} dE` + (r.unsupported.length ? ' | unsupported: ' + r.unsupported.join('; ') : ''));
+  console.log((ok ? 'PASS ' : 'FAIL ') + f.padEnd(30) + ` clean ${r.clean} | RGB left ${after.total} | look change ${look} dE` + (counted ? '' : ' | conversions miscounted') + (r.unsupported.length ? ' | unsupported: ' + r.unsupported.join('; ') : ''));
 }
 console.log(fail ? `${fail} FAILED` : 'COVERAGE PASS'); process.exit(fail ? 1 : 0);

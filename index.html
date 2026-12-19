@@ -134,7 +134,9 @@ section h3{font-size:16px;font-weight:620;letter-spacing:-.014em;line-height:1.3
 .file[aria-selected=true]{border-color:var(--text2)}
 .files.one .file[aria-selected=true]{border-color:transparent}
 .file .t{flex:1;min-width:0}
-.file .n{font-size:15px;font-weight:590;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file .n{font-size:15px;font-weight:590;line-height:1.3;white-space:nowrap;display:flex;min-width:0}
+.file .n .a{overflow:hidden;text-overflow:ellipsis;min-width:0;white-space:pre}
+.file .n .b{flex:none;white-space:pre}
 .file .m{font-size:14px;font-weight:500;line-height:1.3;color:var(--text2);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .file .m.bad{color:var(--bad);white-space:normal}
 .file .x{all:unset;flex:none;width:28px;height:28px;border-radius:999px;background:var(--track);color:var(--text2);display:grid;place-items:center;cursor:pointer}
@@ -593,7 +595,11 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
 
 #options section{padding:6px 0 16px}
 #options #paperNote{margin:0}
-#paperSummary{margin-left:auto;padding-right:12px;font-size:13px;font-weight:500;color:var(--text2)}
+#paperSummary,#chCount{margin-left:auto;padding-right:12px;font-size:13px;font-weight:500;color:var(--text2)}
+#chSec .changes li{background:var(--track)}
+#chSec .ch-head{padding-top:2px}
+#chSec .more{margin:0 0 8px}
+#chSec summary{font-weight:550}
 #options[open] #paperSummary{visibility:hidden}
 .insp .file .n{font-size:14px;line-height:1.35;font-weight:560}
 .insp .file .m{font-size:12.5px}
@@ -1013,14 +1019,14 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
         <input type="file" id="profileFile" accept=".icc,.icm" hidden>
         <p role="status" id="profileHint">Optional. Use an ICC file from your printer for all files.</p>
       </details>
-      <section aria-labelledby="h-ch" id="chSec" hidden>
-        <h3 id="h-ch">Colour changes</h3>
+      <details id="chSec" hidden>
+        <summary>Colour changes <span id="chCount"></span></summary>
         <p class="body" id="chBody"></p>
         <div class="ch-head" aria-hidden="true"><span>On screen → In print</span><span>Change</span></div>
         <ul class="changes" id="changes"></ul>
         <p class="cap" id="chNote"></p>
         <button class="more" id="chMore" type="button" hidden></button>
-      </section>
+      </details>
 
       <div class="notes" id="report"></div>
     </div>
@@ -2414,7 +2420,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
     opts = opts || {};
     var lib = L(), p = C.profile(profileId), progress = opts.onProgress || function () {};
     var rep = { pages: 0, colours: 0, nearest: [], images: 0, greyImages: 0, jpegImages: 0, masksToClips: 0,
-                lumMasksKept: 0, groups: 0, shadings: 0, inlineImages: 0, spotsKept: 0, warnings: [], unsupported: [] };
+                lumMasksKept: 0, groups: 0, shadings: 0, inlineImages: 0, spotsKept: 0, other: 0, warnings: [], unsupported: [] };   // other: conversions with no counter of their own
     var warn = function (m, issue) { if (issue) rep[issue] = true; if (rep.warnings.indexOf(m) < 0) rep.warnings.push(m); };
     var unsup = function (m) { if (rep.unsupported.indexOf(m) < 0) rep.unsupported.push(m); };
     C._warn = warn;
@@ -2519,7 +2525,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
             if (cs.kind === 'indexed') convertIndexed(cs);
             if (cs.kind === 'spot') { rep.spotsKept++; warn('Spot colours (Pantone etc.) were kept as spot colours.'); convertSpotAlternate(cs); }
             if (cs.kind === 'pattern' && cs.base && (cs.base.kind === 'rgb' || cs.base.kind === 'lab') && cs.arr) {
-              cs = Object.assign({}, cs, { uncolouredFrom: cs.base }); cs.arr.set(1, N('DeviceCMYK'));   // colours given with scn become CMYK below
+              cs = Object.assign({}, cs, { uncolouredFrom: cs.base }); cs.arr.set(1, N('DeviceCMYK')); rep.other++;   // colours given with scn become CMYK below
             }
             if (cs.kind === 'unknown') unsup('Unknown colour space "' + nm + '"');
             if (cs.kind === 'rgb' || cs.kind === 'lab') { edits.push({ start: o.start, end: o.end, text: '/DeviceCMYK ' + op }); changed = true; cs = Object.assign({ was: cs.kind }, cs, { kind: cs.kind }); }
@@ -2629,7 +2635,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
       var key = cs.arr.toString(); if (doneSpot.has(key)) return; doneSpot.add(key);
       var nf = cmykFunction(cs.arr.get(3), cs.alt);
       if (!nf) { unsup('Spot colour with an RGB fallback that could not be converted'); return; }
-      cs.arr.set(2, N('DeviceCMYK')); cs.arr.set(3, nf);
+      cs.arr.set(2, N('DeviceCMYK')); cs.arr.set(3, nf); rep.other++;
     }
     function labFlat(cs, v, use) {
       var lab = C.bpcTarget(p, [v[0], v[1], v[2]]), cm = [0, 0, 0, 0];
@@ -2702,7 +2708,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
     function convertIndexed(cs) {
       if (!cs.base || (cs.base.kind !== 'rgb')) return;
       var arr = cs.arr, key = arr.toString();
-      if (doneIndexed.has(key)) return; doneIndexed.add(key);
+      if (doneIndexed.has(key)) return; doneIndexed.add(key); rep.other++;
       var lut = doc.context.lookup(arr.get(3)), pal;
       if (lut instanceof lib.PDFString || lut instanceof lib.PDFHexString) pal = lut.asBytes();
       else if (lut && lut.dict) pal = C.streams.decode(lut);
@@ -2822,7 +2828,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
         else out.push(key, parts[k + 1]);
       }
       var hex = Array.prototype.map.call(conv, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
-      edits.push({ start: o.start, end: o.end, text: 'BI ' + out.join(' ') + ' /F /AHx ID ' + hex + '> EI' });
+      edits.push({ start: o.start, end: o.end, text: 'BI ' + out.join(' ') + ' /F /AHx ID ' + hex + '> EI' }); rep.other++;
       return true;
     }
 
@@ -4083,6 +4089,11 @@ function printWarnings(r) {
   if (r.checks?.partial) issues.push('We couldn’t check every page. Review the downloaded PDF before printing.');
   return issues;
 }
+// A PDF where nothing had to change: no colours, images, gradients or transparency groups were converted.
+function alreadyCmyk(r) {
+  return !!r.checks && !r.flat && r.clean !== false &&
+    !(r.colours || r.images || r.shadings || r.other || r.groups || r.masksToClips);
+}
 function checkDetails(r) {
   const lines = [];
   if (r.checks) {
@@ -4463,19 +4474,29 @@ function render() {
   document.body.classList.toggle('has-files', hasFiles);
   renderFiles(); renderHead(); renderOptions(); renderChanges(); renderNotes(); renderDownload();
   // the page keeps room under the bottom bar (touch layouts) so nothing ever hides behind it
-  $('#imgSec').hidden = !state.files.some((f) => f.kind === 'image');
+  $('#imgSec').hidden = !state.files.some((f) => f.kind === 'image' && !alreadyFile(f));
   $('#mixed').hidden=!state.files.some(f=>f.kind==='pdf');
   $('#zipError').hidden=true;
   syncBar();
 }
+// A CMYK JPG can't be converted again, but that isn't a failure: there is nothing to do.
+const alreadyFile = (f) => f.status === 'error' && /already CMYK/.test(f.error || '');
 function fileMeta(f) {
+  if (alreadyFile(f)) return ['Already CMYK', ''];
   if (f.status === 'error') return [esc(f.error), 'bad'];
   if (f.status === 'working') return [esc(f.stage), ''];
   if (f.status === 'ready') return ['Waiting to convert', ''];
   const r = f.result.report;
   const format = r.flat ? 'PDF/X-1a' : EXT_LABEL[f.result.ext];
   const pages = f.kind === 'pdf' ? ' · '+plural(r.pages,'page') : '';
+  if (f.kind === 'pdf' && alreadyCmyk(r)) return [plural(r.pages,'page')+' · Already CMYK',''];
   return [format+pages+' · '+fmtSize(f.result.bytes.byteLength),''];
+}
+// Long names are cut in the middle, so the ending that tells similar files apart stays visible.
+function midName(name) {
+  const tail = 11;
+  if (name.length <= tail + 10) return `<span class="a">${esc(name)}</span>`;
+  return `<span class="a">${esc(name.slice(0, -tail))}</span><span class="b">${esc(name.slice(-tail))}</span>`;
 }
 function renderFiles() {
   const ul = $('#files');
@@ -4507,7 +4528,7 @@ function renderFiles() {
     li.setAttribute('aria-selected', String(f.id === state.selected)); li.tabIndex = f.kind ? 0 : -1;
     const [meta, cls] = fileMeta(f);
     const warning=f.result && printWarnings(f.result.report)[0]?.replace('Print options','Print settings');
-    li.innerHTML = `<span class="thumb" aria-hidden="true">${icon(f.kind === 'image' ? 'image' : 'file')}</span><div class="t"><div class="n" title="${esc(f.file.name)}">${esc(f.file.name)}</div><div class="m ${cls}">${warning ? '<span class="flag" title="'+esc(warning)+'" aria-label="'+esc(warning)+'">'+icon('alert','i s')+'</span>' : ''}${meta}</div></div>` +
+    li.innerHTML = `<span class="thumb" aria-hidden="true">${icon(f.kind === 'image' ? 'image' : 'file')}</span><div class="t"><div class="n" title="${esc(f.file.name)}">${midName(f.file.name)}</div><div class="m ${cls}">${warning ? '<span class="flag" title="'+esc(warning)+'" aria-label="'+esc(warning)+'">'+icon('alert','i s')+'</span>' : ''}${meta}</div></div>` +
       (f.status==='done' && state.files.length>1 ? `<button class="save" type="button" title="Download this file" aria-label="Download ${esc(f.file.name)}">${icon('download')}</button>` : '') +
       `<button class="x"  type="button" aria-label="Remove ${esc(f.file.name)}">${icon('close', 'i s')}</button>` +
       (f.status === 'working' ? `<span class="bar" style="width:${Math.round(f.progress * 100)}%"></span>` : '');
@@ -4541,6 +4562,7 @@ function renderHead() {
   if (!state.files.length) return setHead('Make it print\u2011ready.', '', 'plus', 'Add a file to start.');
   if (!f) return setHead('Nothing to convert.', 'bad', 'alert', 'Add a PDF, PNG or JPG file.');
   if (f.status === 'error' && f.pdfx) return setHead('PDF/X unavailable', 'bad','alert',esc(f.error)+' Turn off PDF/X in Print settings to retry.');
+  if (alreadyFile(f)) return setHead('Already CMYK', 'ok', 'check', 'This JPG is already CMYK, so nothing needed converting. Send it as it is.');
   if (f.status === 'error') return setHead('Couldn’t convert this file.', 'bad', 'alert', esc(f.error) + ' Try removing it and adding it again, or export it again from your design app.');
   if (f.status !== 'done') return setHead('Converting…', '', 'lock', 'On this device. Nothing is uploaded.');
   const r = f.result.report;
@@ -4550,15 +4572,19 @@ function renderHead() {
   const files=state.files;
   if (files.some(x=>x.status==='working' || x.status==='ready')) return setHead('Converting…','','lock','You can download finished files individually.');
   const count=files.filter(x=>x.status==='done').length;
-  if (count<files.length) return setHead('Some files failed','bad','alert',count+' of '+files.length+' files ready. Only finished files will download.');
-  if (files.some(x=>x.result.report.clean===false)) return setHead('Incomplete conversion','bad','alert','Select a marked file for details.');
-  if (files.some(x=>printWarnings(x.result.report).length)) return setHead('Check before printing','warn','alert','Select a marked file for details.');
+  if (files.some(x=>x.status==='error' && !alreadyFile(x))) return setHead('Some files failed','bad','alert',count+' of '+files.length+' files ready. Only finished files will download.');
+  const done=files.filter(x=>x.status==='done');
+  if (done.some(x=>x.result.report.clean===false)) return setHead('Incomplete conversion','bad','alert','Select a marked file for details.');
+  if (done.some(x=>printWarnings(x.result.report).length)) return setHead('Check before printing','warn','alert','Select a marked file for details.');
+  // nothing to convert in any file: say so, so nobody thinks the colours changed
+  if (files.every(x=>alreadyFile(x) || (x.kind==='pdf' && alreadyCmyk(x.result.report)))) return setHead('Already CMYK','ok','check',count>1 ? 'Nothing needed converting in these files. The colours are unchanged.' : 'Nothing needed converting. The colours are unchanged.');
   return setHead('Converted to CMYK','ok','check',count>1 ? count+' files ready to download' : 'Your file is ready to download.');
 }
 function renderChanges() {
   const f = sel(), sec = $('#chSec');
   const list = f && f.status === 'done' && f.result.report.nearest ? [...f.result.report.nearest].sort((a, b) => b.dE - a.dE) : [];
   sec.hidden = !list.length; if (!list.length) return;
+  $('#chCount').textContent = list.length;
   $('#chBody').textContent = `${list.length === 1 ? '1 colour was' : list.length + ' colours were'} too bright for ink. ${list.length === 1 ? 'It' : 'Each'} moved to the closest shade it can print.`;
   const p = C.profile(f.result.paper), ul = $('#changes'); ul.innerHTML = '';
   list.slice(0, state.showAll ? list.length : 4).forEach((n) => {

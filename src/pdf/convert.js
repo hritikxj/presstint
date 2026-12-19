@@ -198,7 +198,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
     opts = opts || {};
     var lib = L(), p = C.profile(profileId), progress = opts.onProgress || function () {};
     var rep = { pages: 0, colours: 0, nearest: [], images: 0, greyImages: 0, jpegImages: 0, masksToClips: 0,
-                lumMasksKept: 0, groups: 0, shadings: 0, inlineImages: 0, spotsKept: 0, warnings: [], unsupported: [] };
+                lumMasksKept: 0, groups: 0, shadings: 0, inlineImages: 0, spotsKept: 0, other: 0, warnings: [], unsupported: [] };   // other: conversions with no counter of their own
     var warn = function (m, issue) { if (issue) rep[issue] = true; if (rep.warnings.indexOf(m) < 0) rep.warnings.push(m); };
     var unsup = function (m) { if (rep.unsupported.indexOf(m) < 0) rep.unsupported.push(m); };
     C._warn = warn;
@@ -303,7 +303,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
             if (cs.kind === 'indexed') convertIndexed(cs);
             if (cs.kind === 'spot') { rep.spotsKept++; warn('Spot colours (Pantone etc.) were kept as spot colours.'); convertSpotAlternate(cs); }
             if (cs.kind === 'pattern' && cs.base && (cs.base.kind === 'rgb' || cs.base.kind === 'lab') && cs.arr) {
-              cs = Object.assign({}, cs, { uncolouredFrom: cs.base }); cs.arr.set(1, N('DeviceCMYK'));   // colours given with scn become CMYK below
+              cs = Object.assign({}, cs, { uncolouredFrom: cs.base }); cs.arr.set(1, N('DeviceCMYK')); rep.other++;   // colours given with scn become CMYK below
             }
             if (cs.kind === 'unknown') unsup('Unknown colour space "' + nm + '"');
             if (cs.kind === 'rgb' || cs.kind === 'lab') { edits.push({ start: o.start, end: o.end, text: '/DeviceCMYK ' + op }); changed = true; cs = Object.assign({ was: cs.kind }, cs, { kind: cs.kind }); }
@@ -413,7 +413,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
       var key = cs.arr.toString(); if (doneSpot.has(key)) return; doneSpot.add(key);
       var nf = cmykFunction(cs.arr.get(3), cs.alt);
       if (!nf) { unsup('Spot colour with an RGB fallback that could not be converted'); return; }
-      cs.arr.set(2, N('DeviceCMYK')); cs.arr.set(3, nf);
+      cs.arr.set(2, N('DeviceCMYK')); cs.arr.set(3, nf); rep.other++;
     }
     function labFlat(cs, v, use) {
       var lab = C.bpcTarget(p, [v[0], v[1], v[2]]), cm = [0, 0, 0, 0];
@@ -486,7 +486,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
     function convertIndexed(cs) {
       if (!cs.base || (cs.base.kind !== 'rgb')) return;
       var arr = cs.arr, key = arr.toString();
-      if (doneIndexed.has(key)) return; doneIndexed.add(key);
+      if (doneIndexed.has(key)) return; doneIndexed.add(key); rep.other++;
       var lut = doc.context.lookup(arr.get(3)), pal;
       if (lut instanceof lib.PDFString || lut instanceof lib.PDFHexString) pal = lut.asBytes();
       else if (lut && lut.dict) pal = C.streams.decode(lut);
@@ -606,7 +606,7 @@ var CMYK = globalThis.CMYK || (globalThis.CMYK = {});
         else out.push(key, parts[k + 1]);
       }
       var hex = Array.prototype.map.call(conv, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
-      edits.push({ start: o.start, end: o.end, text: 'BI ' + out.join(' ') + ' /F /AHx ID ' + hex + '> EI' });
+      edits.push({ start: o.start, end: o.end, text: 'BI ' + out.join(' ') + ' /F /AHx ID ' + hex + '> EI' }); rep.other++;
       return true;
     }
 

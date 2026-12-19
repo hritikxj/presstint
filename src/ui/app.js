@@ -351,19 +351,29 @@ function render() {
   document.body.classList.toggle('has-files', hasFiles);
   renderFiles(); renderHead(); renderOptions(); renderChanges(); renderNotes(); renderDownload();
   // the page keeps room under the bottom bar (touch layouts) so nothing ever hides behind it
-  $('#imgSec').hidden = !state.files.some((f) => f.kind === 'image');
+  $('#imgSec').hidden = !state.files.some((f) => f.kind === 'image' && !alreadyFile(f));
   $('#mixed').hidden=!state.files.some(f=>f.kind==='pdf');
   $('#zipError').hidden=true;
   syncBar();
 }
+// A CMYK JPG can't be converted again, but that isn't a failure: there is nothing to do.
+const alreadyFile = (f) => f.status === 'error' && /already CMYK/.test(f.error || '');
 function fileMeta(f) {
+  if (alreadyFile(f)) return ['Already CMYK', ''];
   if (f.status === 'error') return [esc(f.error), 'bad'];
   if (f.status === 'working') return [esc(f.stage), ''];
   if (f.status === 'ready') return ['Waiting to convert', ''];
   const r = f.result.report;
   const format = r.flat ? 'PDF/X-1a' : EXT_LABEL[f.result.ext];
   const pages = f.kind === 'pdf' ? ' · '+plural(r.pages,'page') : '';
+  if (f.kind === 'pdf' && alreadyCmyk(r)) return [plural(r.pages,'page')+' · Already CMYK',''];
   return [format+pages+' · '+fmtSize(f.result.bytes.byteLength),''];
+}
+// Long names are cut in the middle, so the ending that tells similar files apart stays visible.
+function midName(name) {
+  const tail = 11;
+  if (name.length <= tail + 10) return `<span class="a">${esc(name)}</span>`;
+  return `<span class="a">${esc(name.slice(0, -tail))}</span><span class="b">${esc(name.slice(-tail))}</span>`;
 }
 function renderFiles() {
   const ul = $('#files');
@@ -395,7 +405,7 @@ function renderFiles() {
     li.setAttribute('aria-selected', String(f.id === state.selected)); li.tabIndex = f.kind ? 0 : -1;
     const [meta, cls] = fileMeta(f);
     const warning=f.result && printWarnings(f.result.report)[0]?.replace('Print options','Print settings');
-    li.innerHTML = `<span class="thumb" aria-hidden="true">${icon(f.kind === 'image' ? 'image' : 'file')}</span><div class="t"><div class="n" title="${esc(f.file.name)}">${esc(f.file.name)}</div><div class="m ${cls}">${warning ? '<span class="flag" title="'+esc(warning)+'" aria-label="'+esc(warning)+'">'+icon('alert','i s')+'</span>' : ''}${meta}</div></div>` +
+    li.innerHTML = `<span class="thumb" aria-hidden="true">${icon(f.kind === 'image' ? 'image' : 'file')}</span><div class="t"><div class="n" title="${esc(f.file.name)}">${midName(f.file.name)}</div><div class="m ${cls}">${warning ? '<span class="flag" title="'+esc(warning)+'" aria-label="'+esc(warning)+'">'+icon('alert','i s')+'</span>' : ''}${meta}</div></div>` +
       (f.status==='done' && state.files.length>1 ? `<button class="save" type="button" title="Download this file" aria-label="Download ${esc(f.file.name)}">${icon('download')}</button>` : '') +
       `<button class="x"  type="button" aria-label="Remove ${esc(f.file.name)}">${icon('close', 'i s')}</button>` +
       (f.status === 'working' ? `<span class="bar" style="width:${Math.round(f.progress * 100)}%"></span>` : '');
@@ -429,6 +439,7 @@ function renderHead() {
   if (!state.files.length) return setHead('Make it print\u2011ready.', '', 'plus', 'Add a file to start.');
   if (!f) return setHead('Nothing to convert.', 'bad', 'alert', 'Add a PDF, PNG or JPG file.');
   if (f.status === 'error' && f.pdfx) return setHead('PDF/X unavailable', 'bad','alert',esc(f.error)+' Turn off PDF/X in Print settings to retry.');
+  if (alreadyFile(f)) return setHead('Already CMYK', 'ok', 'check', 'This JPG is already CMYK, so nothing needed converting. Send it as it is.');
   if (f.status === 'error') return setHead('Couldn’t convert this file.', 'bad', 'alert', esc(f.error) + ' Try removing it and adding it again, or export it again from your design app.');
   if (f.status !== 'done') return setHead('Converting…', '', 'lock', 'On this device. Nothing is uploaded.');
   const r = f.result.report;
@@ -438,15 +449,19 @@ function renderHead() {
   const files=state.files;
   if (files.some(x=>x.status==='working' || x.status==='ready')) return setHead('Converting…','','lock','You can download finished files individually.');
   const count=files.filter(x=>x.status==='done').length;
-  if (count<files.length) return setHead('Some files failed','bad','alert',count+' of '+files.length+' files ready. Only finished files will download.');
-  if (files.some(x=>x.result.report.clean===false)) return setHead('Incomplete conversion','bad','alert','Select a marked file for details.');
-  if (files.some(x=>printWarnings(x.result.report).length)) return setHead('Check before printing','warn','alert','Select a marked file for details.');
+  if (files.some(x=>x.status==='error' && !alreadyFile(x))) return setHead('Some files failed','bad','alert',count+' of '+files.length+' files ready. Only finished files will download.');
+  const done=files.filter(x=>x.status==='done');
+  if (done.some(x=>x.result.report.clean===false)) return setHead('Incomplete conversion','bad','alert','Select a marked file for details.');
+  if (done.some(x=>printWarnings(x.result.report).length)) return setHead('Check before printing','warn','alert','Select a marked file for details.');
+  // nothing to convert in any file: say so, so nobody thinks the colours changed
+  if (files.every(x=>alreadyFile(x) || (x.kind==='pdf' && alreadyCmyk(x.result.report)))) return setHead('Already CMYK','ok','check',count>1 ? 'Nothing needed converting in these files. The colours are unchanged.' : 'Nothing needed converting. The colours are unchanged.');
   return setHead('Converted to CMYK','ok','check',count>1 ? count+' files ready to download' : 'Your file is ready to download.');
 }
 function renderChanges() {
   const f = sel(), sec = $('#chSec');
   const list = f && f.status === 'done' && f.result.report.nearest ? [...f.result.report.nearest].sort((a, b) => b.dE - a.dE) : [];
   sec.hidden = !list.length; if (!list.length) return;
+  $('#chCount').textContent = list.length;
   $('#chBody').textContent = `${list.length === 1 ? '1 colour was' : list.length + ' colours were'} too bright for ink. ${list.length === 1 ? 'It' : 'Each'} moved to the closest shade it can print.`;
   const p = C.profile(f.result.paper), ul = $('#changes'); ul.innerHTML = '';
   list.slice(0, state.showAll ? list.length : 4).forEach((n) => {
