@@ -204,6 +204,7 @@ for (let i = 0; i < 100 && await ev("document.querySelector('#sheet').hidden"); 
   const g = JSON.parse(got);
   check('a CMYK JPG gets a calm Already CMYK notice', g.n === before + 1 && g.row === 'Already CMYK' && !g.red && g.title === 'Already CMYK' && /\bok\b/.test(g.cls), got);
 }
+check('tab and home-screen icons are embedded and load', await ev("(async()=>{const l=[...document.querySelectorAll('link[rel=icon],link[rel=apple-touch-icon]')];const ok=await Promise.all(l.map(x=>new Promise(r=>{const i=new Image();i.onload=()=>r(i.naturalWidth>0);i.onerror=()=>r(false);i.src=x.href})));return l.length===4&&ok.every(Boolean)&&l.every(x=>x.href.startsWith('data:image/png'))})()"));
 check('no script errors', errors.length === 0, errors.join(' | ').slice(0, 300));
 console.log(fails ? `INTERACT FAIL (${fails})` : 'INTERACT PASS');
 chrome.kill(); setTimeout(() => { try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} process.exit(fails ? 1 : 0); }, 800);

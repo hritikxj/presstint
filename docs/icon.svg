@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">
+<title>Presstint</title>
+<defs>
+<linearGradient id="paper" x2=".35" y2="1"><stop stop-color="#fcfcff"/><stop offset="1" stop-color="#e5e7ef"/></linearGradient>
+<linearGradient id="tints" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.48" stop-color="#fff" stop-opacity="0"/><stop offset="0.48" stop-color="#fff" stop-opacity="0.2"/><stop offset="0.6" stop-color="#fff" stop-opacity="0.2"/><stop offset="0.6" stop-color="#fff" stop-opacity="0.467"/><stop offset="0.72" stop-color="#fff" stop-opacity="0.467"/><stop offset="0.72" stop-color="#fff" stop-opacity="0.733"/><stop offset="0.84" stop-color="#fff" stop-opacity="0.733"/><stop offset="0.84" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>
+<linearGradient id="shine" x2="1" y2=".2"><stop stop-color="#fff" stop-opacity=".15"/><stop offset=".46" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-opacity=".07"/></linearGradient>
+<linearGradient id="metal" x2=".65" y2="1"><stop stop-color="#888"/><stop offset=".45" stop-color="#fff"/><stop offset="1" stop-color="#999"/></linearGradient>
+<filter id="blur" x="-60%" y="-50%" width="220%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<rect width="256" height="256" rx="57" fill="url(#paper)"/>
+<g transform="translate(127.5 174) scale(1.14)">
+<g transform="rotate(-49)">
+<rect x="-28" y="-108" width="56" height="120" rx="7" fill="#18162e" opacity=".24" filter="url(#blur)" transform="translate(-1 2)"/>
+<rect x="-28" y="-108" width="56" height="120" rx="7" fill="#00b6eb" /><rect x="-28" y="-108" width="56" height="120" rx="7" fill="url(#tints)" /><rect x="-28" y="-108" width="56" height="120" rx="7" fill="url(#shine)" stroke="#111" stroke-opacity=".1" stroke-width=".9"/>
+</g><g transform="rotate(-16)">
+<rect x="-28" y="-108" width="56" height="120" rx="7" fill="#18162e" opacity=".24" filter="url(#blur)" transform="translate(-1 2)"/>
+<rect x="-28" y="-108" width="56" height="120" rx="7" fill="#ef147b" /><rect x="-28" y="-108" width="56" height="120" rx="7" fill="url(#tints)" /><rect x="-28" y="-108" width="56" height="120" rx="7" fill="url(#shine)" stroke="#111" stroke-opacity=".1" stroke-width=".9"/>
+</g><g transform="rotate(17)">
+<rect x="-28" y="-108" width="56" height="120" rx="7" fill="#18162e" opacity=".24" filter="url(#blur)" transform="translate(-1 2)"/>
+<rect x="-28" y="-108" width="56" height="120" rx="7" fill="#ffdb00" /><rect x="-28" y="-108" width="56" height="120" rx="7" fill="url(#tints)" /><rect x="-28" y="-108" width="56" height="120" rx="7" fill="url(#shine)" stroke="#111" stroke-opacity=".1" stroke-width=".9"/>
+</g><g transform="rotate(50)">
+<rect x="-28" y="-108" width="56" height="120" rx="7" fill="#18162e" opacity=".24" filter="url(#blur)" transform="translate(-1 2)"/>
+<rect x="-28" y="-108" width="56" height="120" rx="7" fill="#222329" /><rect x="-28" y="-108" width="56" height="120" rx="7" fill="url(#tints)" /><rect x="-28" y="-108" width="56" height="120" rx="7" fill="url(#shine)" stroke="#111" stroke-opacity=".1" stroke-width=".9"/>
+</g>
+<circle cy="1.5" r="7" fill="#111" opacity=".4" filter="url(#blur)"/><circle r="6" fill="url(#metal)" stroke="#000" stroke-opacity=".28" stroke-width="1"/>
+</g></svg>

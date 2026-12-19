@@ -39,6 +39,10 @@ for (const id of ['coated', 'coated51', 'uncoated']) {
   tags += `<script type="text/plain" id="icc-${id}">${data.toString('base64')}</script>\n`;
 }
 let html = read('src/ui/index.html');
+// Icons travel inside the page as data: addresses, so the single file still needs nothing from the network.
+const iconData = (file) => 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'src/ui/icons', file)).toString('base64');
+html = html.replace('<!--ICONS-->', () => [16, 32, 48].map((n) => `<link rel="icon" type="image/png" sizes="${n}x${n}" href="${iconData(`icon-${n}.png`)}">`).join('\n') +
+  `\n<link rel="apple-touch-icon" href="${iconData('icon-180.png')}">`);
 // Keep the self-contained support card separate from the converter and its worker.
 html = html.replace('/*SUPPORT_CSS*/', () => read('src/ui/support.css'))
   .replace('<!--SUPPORT_DIALOG-->', () => read('src/ui/support.html'))

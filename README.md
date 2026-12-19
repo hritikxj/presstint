@@ -1,3 +1,5 @@
+<img src="docs/icon.png" alt="" width="96">
+
 # Presstint
 
 **Turn RGB designs into print-ready CMYK files, right in your browser.**
