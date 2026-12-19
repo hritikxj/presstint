@@ -49,14 +49,11 @@ html = html.replace('/*SUPPORT_CSS*/', () => read('src/ui/support.css'))
   .replace('/*SUPPORT_JS*/', () => read('src/ui/support.js'));
 // page script = shared engine start-up and report wording + the page's own logic, in one inline module
 const script = (file) => {
-  const js = read('src/ui/engine.js') + '\n' + read('src/ui/report.js') + '\n' + read(file);
+  const js = read('src/ui/engine.js') + '\n' + read('src/ui/report.js') + '\n' + read('src/ui/zip.js') + '\n' + read(file);
   if (/<\/script/i.test(js)) throw new Error(file + ' must not contain a closing script tag');
   return js;
 };
-const zip = read('node_modules/fflate/umd/index.js') + ';\n' + read('src/ui/zip.js');
-const webTags = tags + '<script type="text/plain" id="lib-zip">' + escape(zip) + '</script>' +
-  '<script type="text/plain" id="zip-license">' + escape(read('node_modules/fflate/LICENSE')) + '</script>';
-html = html.replace('<!--LIBS-->', () => webTags).replace('/*APP*/', () => script('src/ui/app.js'));
+html = html.replace('<!--LIBS-->', () => tags).replace('/*APP*/', () => script('src/ui/app.js'));
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist/index.html'), html);
 fs.copyFileSync(path.join(root, 'dist/index.html'), path.join(root, 'index.html'));

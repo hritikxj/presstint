@@ -106,7 +106,7 @@ check('print side differs from screen side', diff > 0.5, 'mean diff ' + diff.toF
 await ev("document.querySelector('#view [data-v=print]').click()");
 check('In print mode hides handle', await ev("document.querySelector('#sheet').dataset.mode==='print' && getComputedStyle(document.querySelector('#handle')).display==='none'"));
 await ev("document.querySelector('#view [data-v=compare]').click()");
-// coated standard: FOGRA39 by default, FOGRA51 from Print options, and back
+// coated standard: FOGRA39 by default, FOGRA51 from Print settings, and back
 await ev("document.querySelector('#options summary').click()");
 await sleep(300);
 check('coated starts on FOGRA39', (await ev("document.querySelector('#paperNote').textContent")) === 'FOGRA39');

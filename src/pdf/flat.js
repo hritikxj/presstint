@@ -1,7 +1,7 @@
 // Optional, isolated print copy. Rebuilding from rendered pages removes source
 // annotations, executable actions, transparency, font dependencies and RGB objects.
 CMYK.flatPdf = async function(source,p,report,opts) {
-  if (!p.icc) throw Error('PDF/X needs a printer profile. Choose one in Print options.');
+  if (!p.icc) throw Error('PDF/X needs a printer profile. Choose one in Print settings.');
   const {PDFDocument,PDFName,PDFString,PDFHexString,degrees} = PDFLib;
   const out = await PDFDocument.create({updateMetadata:false}), ctx=out.context;
   const id = PDFHexString.of(Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join(''));

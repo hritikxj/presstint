@@ -279,22 +279,13 @@ function download(f,button) {
 let packing = false;
 function pack(files) {
   const used = new Set();
-  const entries = files.map(f=>{
+  return makeZip(files.map(f=>{
     const base = outName(f).replace(/[\\/<>:"|?*]/g,'_');
     let name = base, n = 2;
     while (used.has(name.normalize().toLowerCase())) name = base.replace(/\.[^.]+$/, ' ('+(n++)+')$&');
     used.add(name.normalize().toLowerCase());
-    return [name,f.result.bytes];
-  });
-  return new Promise((resolve,reject)=>{
-    if (entries.length>65535 || entries.reduce((n,[name,bytes])=>n+bytes.length+128+name.length*8,22)>=2**32) return reject();
-    const url = blobUrl('zip');
-    const zip = new Worker(url);
-    URL.revokeObjectURL(url);
-    zip.onmessage = e=>{ zip.terminate(); e.data ? resolve(e.data) : reject(); };
-    zip.onerror = ()=>{ zip.terminate(); reject(); };
-    zip.postMessage(entries);
-  });
+    return {name,bytes:f.result.bytes};
+  }));
 }
 $('#dl').onclick = async () => {
   const ready = state.files.filter(f=>f.status==='done');
@@ -303,7 +294,7 @@ $('#dl').onclick = async () => {
   packing = true; renderDownload();
   try {
     const archive = await pack(ready);
-    saveBlob(new Blob([archive],{type:'application/zip'}),'Presstint CMYK.zip');
+    saveBlob(archive,'Presstint CMYK.zip');
     confirmDownload($('#dl'));
   } catch {
     $('#zipError').hidden=false;
