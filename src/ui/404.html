@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Served for any address that isn't a real page, so a mistyped link or a bot gets a few KB, not the whole app. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<!--ICON-->
+<title>Page not found · Presstint</title>
+<style>
+:root{--room-a:#f2f2f6;--room-b:#e3e3ea;--text:#111114;--text2:#5b5b62;--btn:#111114;--btn-text:#fff;--focus:#0a64ff;
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+@media (prefers-color-scheme:dark){:root{--room-a:#17171b;--room-b:#0b0b0d;--text:#f5f5f7;--text2:rgba(235,235,245,.64);--btn:#fff;--btn-text:#111114;--focus:#4c9dff}}
+html,body{height:100%}
+body{margin:0;display:grid;place-items:center;padding:24px;box-sizing:border-box;font-family:var(--sans);color:var(--text);
+  background:linear-gradient(180deg,var(--room-a),var(--room-b)) fixed;-webkit-font-smoothing:antialiased;text-align:center}
+main{max-width:360px}
+img{width:56px;height:56px;border-radius:14px;box-shadow:0 6px 18px -6px rgba(0,0,0,.28),0 0 0 1px rgba(0,0,0,.06)}
+h1{font-size:22px;font-weight:650;letter-spacing:-.01em;margin:18px 0 8px}
+p{margin:0 0 24px;color:var(--text2);font-size:15px;line-height:1.5}
+a{display:inline-block;padding:11px 20px;border-radius:999px;background:var(--btn);color:var(--btn-text);font-size:15px;font-weight:600;text-decoration:none}
+a:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+</style>
+</head>
+<body>
+<main>
+<!--LOGO-->
+<h1>Page not found</h1>
+<p>There's nothing at this address. Presstint itself is one page.</p>
+<a href="/">Open Presstint</a>
+</main>
+</body>
+</html>

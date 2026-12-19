@@ -59,6 +59,14 @@ fs.writeFileSync(path.join(root, 'dist/index.html'), html);
 fs.copyFileSync(path.join(root, 'dist/index.html'), path.join(root, 'index.html'));
 console.log('dist/index.html', (html.length / 1e6).toFixed(2), 'MB');
 
+// Small page for addresses that don't exist. Without it, Pages answers every unknown address (bots probing
+// /.env, /info.php…) with the whole multi-MB app. Deploy it next to index.html.
+const notFound = read('src/ui/404.html')
+  .replace('<!--ICON-->', () => `<link rel="icon" type="image/png" sizes="32x32" href="${iconData('icon-32.png')}">`)
+  .replace('<!--LOGO-->', () => `<img src="data:image/svg+xml;base64,${fs.readFileSync(path.join(root, 'docs/icon.svg')).toString('base64')}" alt="Presstint">`);
+fs.writeFileSync(path.join(root, 'dist/404.html'), notFound);
+console.log('dist/404.html', (notFound.length / 1e3).toFixed(1), 'KB');
+
 // Figma plugin: its own compact interface (figma-plugin/ui/) on the same engine, libraries and profiles.
 // Figma loads figma-plugin/manifest.json, which points at figma-plugin/code.js and this file.
 if (fs.existsSync(path.join(root, 'figma-plugin/ui/index.html'))) {
