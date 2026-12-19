@@ -134,11 +134,19 @@ section h3{font-size:16px;font-weight:620;letter-spacing:-.014em;line-height:1.3
 .file[aria-selected=true]{border-color:var(--text2)}
 .files.one .file[aria-selected=true]{border-color:transparent}
 .file .t{flex:1;min-width:0}
-.file .n{font-size:15px;font-weight:590;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file .n{font-size:15px;font-weight:590;line-height:1.3;white-space:nowrap;display:flex;min-width:0}
+.file .n .a{overflow:hidden;text-overflow:ellipsis;min-width:0;white-space:pre}
+.file .n .b{flex:none;white-space:pre}
 .file .m{font-size:14px;font-weight:500;line-height:1.3;color:var(--text2);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .file .m.bad{color:var(--bad);white-space:normal}
 .file .x{all:unset;flex:none;width:28px;height:28px;border-radius:999px;background:var(--track);color:var(--text2);display:grid;place-items:center;cursor:pointer}
 .file .x:hover{color:var(--text)}
+.file .g{all:unset;flex:none;width:28px;height:28px;border-radius:999px;background:var(--track);color:var(--text);display:none;place-items:center;cursor:pointer;position:relative}
+.file .g::before{content:"";position:absolute;inset:-8px -4px}
+.file .g:hover{background:var(--sel)}
+.file .g:focus-visible{outline:2px solid var(--focus)}
+.files.zip .file[aria-selected=true] .g{display:grid}
+.files.zip .file[aria-selected=true]{gap:7px;padding-inline:10px}
 .file .x:focus-visible{outline:2px solid var(--focus)}
 .file .bar{position:absolute;left:0;bottom:0;height:3px;background:var(--text);opacity:.5;transition:width .25s}
 .file-heading,.file-heading h3,.add{display:flex;align-items:center}
@@ -171,7 +179,7 @@ section h3{font-size:16px;font-weight:620;letter-spacing:-.014em;line-height:1.3
 .dl:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 .dl[disabled]{opacity:.35;cursor:default}
 .dl .sz{opacity:.6;font-weight:500;font-size:14px}
-.dl-all{all:unset;cursor:pointer;text-align:center;font-size:14px;font-weight:590;color:var(--text2);padding:4px}
+.dl-all{all:unset;cursor:pointer;text-align:center;font-size:14px;font-weight:590;color:var(--text);padding:4px;text-decoration:underline;text-decoration-color:var(--dash);text-underline-offset:4px}
 .dl-all:hover{color:var(--text)}
 
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:16px;max-width:calc(100% - 32px);padding:8px 8px 8px 20px;border-radius:999px;font-size:15px;font-weight:500;line-height:1.3}
@@ -236,7 +244,7 @@ section h3{font-size:16px;font-weight:620;letter-spacing:-.014em;line-height:1.3
   .foot .dl{min-height:56px;font-size:17px}
   body:not(.has-files) .foot{display:none}
   body.has-files .toast{bottom:calc(var(--bar,96px) + 12px)}
-  #report{order:4}
+  #report{order:6}
 }
 /* phones */
 @media (max-width:640px){
@@ -452,7 +460,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
  .has-files .view button{min-height:44px;padding-block:8px}
  .has-files .foot{flex-direction:row;justify-content:center;padding-block:6px calc(32px + env(safe-area-inset-bottom));gap:12px}
  .foot .dl{min-height:50px}
- .foot .dl-all{width:148px;flex:none}
+ .foot .dl-all{width:auto;flex:none;white-space:nowrap}
  .foot:has(.dl-all:not([hidden])) .dl{max-width:480px}
  .under{margin-top:8px}
 }
@@ -527,6 +535,7 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
 .scroll details p{color:var(--text2);margin:0 0 12px}
 .head #title{font-size:clamp(26px,2.25vw,32px);text-wrap:balance}
 #options{order:5}
+#report{order:6}
 #options>section,#options>.printer{margin:4px 0 18px}
 #options>section h3{margin:0 0 9px}
 #options .printer{border-top:1px solid var(--dash);padding-top:12px}
@@ -886,7 +895,6 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
       </section>
 
 
-      <div class="notes" id="report"></div>
       <details id="options">
         <summary>More options</summary>
       <section aria-labelledby="h-paper">
@@ -901,8 +909,8 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
       <section aria-labelledby="h-img" id="imgSec" hidden>
         <h3 id="h-img">Image format</h3>
         <div class="seg" id="imgfmt" role="group" aria-labelledby="h-img">
-          <button data-v="tif" aria-pressed="true"><b>TIFF</b><small>Print quality</small></button>
-          <button data-v="jpg" aria-pressed="false"><b>JPG</b><small>Smaller file</small></button>
+          <button data-v="jpg" aria-pressed="true"><b>JPG</b><small>Widely accepted</small></button>
+          <button data-v="tif" aria-pressed="false"><b>TIFF</b><small>No compression</small></button>
         </div>
       </section>
         <div class="printer">
@@ -936,10 +944,11 @@ body:not(.has-files) .sheet-area{height:auto;flex:1}
         <button class="more" id="chMore" type="button" hidden></button>
       </section>
       </details>
+      <div class="notes" id="report"></div>
     </div>
     <div class="foot">
       <button class="dl" id="dl" type="button" disabled><svg class="i"><use href="#i-download"/></svg><span id="dlLabel">Download CMYK PDF</span><span class="sz" id="dlSize"></span></button>
-      <button class="dl-all" id="dlAll" type="button" hidden></button>
+      <button class="dl-all" id="fmtSwap" type="button" hidden></button>
     </div>
   </aside>
 </div>
@@ -3915,7 +3924,7 @@ worker.postMessage({ type: 'init', sources, order: ENGINE, embedded }, Object.va
 
 
 /* ------------------------------------------------------------ state */
-const state = { files: [], selected: null, paper: 'coated', coated: 'coated', imgfmt: 'tif', page: 1, mode: 'compare', split: 50, busy: false, showAll: false };
+const state = { files: [], selected: null, paper: 'coated', coated: 'coated', imgfmt: 'jpg', page: 1, mode: 'compare', split: 50, busy: false, showAll: false };
 let nextId = 1;
 const PAPER_NOTE = {
   coated: ['FOGRA39', 'Keep this profile unless your printer requests another.'],
@@ -4165,17 +4174,61 @@ function download(f) {
   const a = document.createElement('a'); a.href = url; a.download = outName(f); document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-$('#dl').addEventListener('click', () => { const f = sel(); if (f && f.status === 'done') download(f); });
-$('#dlAll').addEventListener('click', async () => {
-  const all = $('#dlAll');
-  all.disabled = true;
+/* Several finished files: the main button saves them all as one zip, the small one just the selected file. */
+const doneFiles = () => state.files.filter((x) => !x.removed && x.status === 'done');
+const allFinished = () => !state.files.some((x) => !x.removed && (x.status === 'working' || x.status === 'ready'));
+const zipMode = () => doneFiles().length >= 2 && allFinished();
+$('#dl').addEventListener('click', () => { if (zipMode()) return downloadAll(); const f = sel(); if (f && f.status === 'done') download(f); });
+/* One zip for "Download all": stored (no compression; PDFs, TIFFs and JPGs are already compressed), built here in the browser. */
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function makeZip(entries) {
+  const enc = new TextEncoder(), d = new Date();
+  const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  const parts = [], central = []; let offset = 0;
+  for (const { name, bytes } of entries) {
+    const n = enc.encode(name), crc = crc32(bytes), size = bytes.length;
+    if (size >= 0xFFFFFFFF || offset + size >= 0xFFFFFFFF) throw Error('too large for a zip');
+    const head = (sig, extra) => { const h = new DataView(new ArrayBuffer(extra)); h.setUint32(0, sig, true); return h; };
+    const lh = head(0x04034b50, 30);
+    lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(10, time, true); lh.setUint16(12, date, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true); lh.setUint16(26, n.length, true);
+    const ch = head(0x02014b50, 46);
+    ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(12, time, true); ch.setUint16(14, date, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, size, true); ch.setUint32(24, size, true); ch.setUint16(28, n.length, true); ch.setUint32(42, offset, true);
+    parts.push(lh, n, bytes); central.push(ch, n);
+    offset += 30 + n.length + size;
+  }
+  const cdSize = central.reduce((t, x) => t + x.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+}
+function zipName(files) {
+  const used = new Set();
+  return files.map((f) => {
+    let name = outName(f), i = 2;
+    const dot = name.lastIndexOf('.');
+    while (used.has(name.toLowerCase())) name = outName(f).slice(0, dot) + ` (${i++})` + outName(f).slice(dot);
+    used.add(name.toLowerCase()); return { name, bytes: f.result.bytes instanceof Uint8Array ? f.result.bytes : new Uint8Array(f.result.bytes) };
+  });
+}
+// Images save as TIFF by default; one click switches every image to JPG (or back).
+$('#fmtSwap').addEventListener('click', () => $(`#imgfmt [data-v=${state.imgfmt === 'tif' ? 'jpg' : 'tif'}]`).click());
+function downloadAll() {
+  const files = doneFiles();
+  if (files.length < 2) { if (files[0]) download(files[0]); return; }
   try {
-    for (const f of state.files.filter((x) => x.status === 'done')) {
-      if (!f.removed && f.status === 'done') download(f);
-      await new Promise((r) => setTimeout(r, 400));
-    }
-  } finally { all.disabled = false; }
-});
+    const url = URL.createObjectURL(makeZip(zipName(files)));
+    const a = document.createElement('a'); a.href = url; a.download = `Presstint CMYK files (${files.length}).zip`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch {
+    // Too big for one zip: fall back to separate downloads.
+    files.forEach((f, i) => setTimeout(() => download(f), i * 400));
+  }
+}
 
 /* ------------------------------------------------------------ panel */
 function render() {
@@ -4192,8 +4245,16 @@ function fileMeta(f) {
   if (f.status === 'ready') return ['Waiting to convert', ''];
   const r = f.result.report;
   if (r.flat) return [plural(r.pages,'page')+' · PDF/X-1a · '+(r.flatDpi||300)+' dpi',''];
-  if (f.kind === 'pdf') return [`${plural(r.pages, 'page')} · ${plural(r.colours, 'colour')}`, ''];
+  if (f.kind === 'pdf') {
+    const changed = [r.colours && plural(r.colours, 'colour'), r.images && plural(r.images, 'image')].filter(Boolean);
+    return [`${plural(r.pages, 'page')} · ${changed.length ? changed.join(', ') + ' converted' : 'Already CMYK'}`, ''];
+  }
   return [`${r.width} × ${r.height} px · ${r.dpi} dpi`, ''];
+}
+function midName(name) {
+  const tail = 11;
+  if (name.length <= tail + 10) return `<span class="a">${esc(name)}</span>`;
+  return `<span class="a">${esc(name.slice(0, -tail))}</span><span class="b">${esc(name.slice(-tail))}</span>`;
 }
 function renderFiles() {
   const ul = $('#files');
@@ -4201,6 +4262,8 @@ function renderFiles() {
   const activeRow = focused.closest('.file');
   const rows = new Map([...ul.children].map(row => [Number(row.dataset.id), row]));
   ul.classList.toggle('one', state.files.length === 1);
+  // With the zip on the main button, the selected row carries its own download.
+  ul.classList.toggle('zip', zipMode());
   $('#fileCount').textContent = state.files.length;
   state.files.forEach((f, index) => {
     let li = rows.get(f.id);
@@ -4220,11 +4283,12 @@ function renderFiles() {
     li.className = 'file'; li.setAttribute('role', 'option'); li.dataset.status = f.status; li.dataset.id = f.id;
     li.setAttribute('aria-selected', String(f.id === state.selected)); li.tabIndex = f.kind ? 0 : -1;
     const [meta, cls] = fileMeta(f);
-    li.innerHTML = `<span class="thumb" aria-hidden="true">${icon(f.kind === 'image' ? 'image' : 'file')}</span><div class="t"><div class="n" title="${esc(f.file.name)}">${esc(f.file.name)}</div><div class="m ${cls}">${meta}</div></div>` +
+    li.innerHTML = `<span class="thumb" aria-hidden="true">${icon(f.kind === 'image' ? 'image' : 'file')}</span><div class="t"><div class="n" title="${esc(f.file.name)}">${midName(f.file.name)}</div><div class="m ${cls}">${meta}</div></div>` +
+      (f.status === 'done' ? `<button class="g" type="button" title="Download this file only" aria-label="Download only ${esc(outName(f))}">${icon('download', 'i s')}</button>` : '') +
       `<button class="x" type="button" aria-label="Remove ${esc(f.file.name)}">${icon('close', 'i s')}</button>` +
       (f.status === 'working' ? `<span class="bar" style="width:${Math.round(f.progress * 100)}%"></span>` : '');
     if (f.thumb) li.querySelector('.thumb').append(f.thumb);
-    li.addEventListener('click', (e) => { if (e.target.closest('.x')) return removeFile(f.id); if (f.kind && f.id !== state.selected) { state.selected = f.id; state.page = 1; state.showAll = false; render(); renderPreview(); } });
+    li.addEventListener('click', (e) => { if (e.target.closest('.g')) { if (f.status === 'done') download(f); return; } if (e.target.closest('.x')) return removeFile(f.id); if (f.kind && f.id !== state.selected) { state.selected = f.id; state.page = 1; state.showAll = false; render(); renderPreview(); } });
     li.addEventListener('keydown', (e) => {
       if (e.target !== li) return;
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); li.click(); }
@@ -4255,9 +4319,9 @@ function renderHead() {
   if (f.status !== 'done') return setHead('Converting…', '', 'lock', 'On this device. Nothing is uploaded.');
   const r = f.result.report;
   const issues = printWarnings(r);
-  if (r.clean === false) return setHead('Incomplete conversion', 'bad', 'alert', issues[0]);
-  if (issues.length) return setHead('Check before printing', 'warn', 'alert', issues[0]);
-  return setHead('Converted to CMYK', 'ok', 'check', 'Your file is ready to download.');
+  if (r.clean === false) return setHead('Incomplete conversion', 'bad', 'alert', esc(issues[0]));
+  if (issues.length) return setHead('Check before printing', 'warn', 'alert', esc(issues[0]));
+  return setHead('Converted to CMYK', 'ok', 'check', zipMode() ? `All ${doneFiles().length} files are ready to download.` : 'Your file is ready to download.');
 }
 function printWarnings(r) {
   const issues = [];
@@ -4270,7 +4334,14 @@ function printWarnings(r) {
   if (invalid.length) issues.push(where(invalid) + ' — the cut lines look wrong. Check the page edges in your design app.');
   const low = affected(p => p.dpi != null && p.dpi < 250);
   if (low.length) issues.push(where(low) + ' — some images may look blurry in print. Use sharper originals if possible.');
-  if (r.checks?.fonts.length) issues.push('Some fonts may look different. Check the text in the downloaded PDF.');
+  if (r.checks?.fonts.length) {
+    // Subset fonts are named like "ABCDEF+Helvetica"; show the plain name, once.
+    const names = [...new Set(r.checks.fonts.map((n) => n.replace(/^[A-Z]{6}\+/, '')))];
+    const list = names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '');
+    issues.push(names.length === 1
+      ? `Font “${names[0]}” isn’t in this PDF. Export again with fonts embedded.`
+      : `${names.length} fonts aren’t in this PDF (${list}). Export again with fonts embedded.`);
+  }
   if (r.dpi < 250) issues.push('This image may look blurry at this size. Choose a smaller width in Print options.');
   if (r.ink > Math.round(C.profile(state.paper).tac * 100 / 255)) issues.push('Some areas may use too much ink. Ask your print shop to check the file.');
   if (r.unknownProfile) issues.push('We couldn’t read the original colour settings. Compare the colours with your original.');
@@ -4349,8 +4420,19 @@ function renderDownload() {
   $('#dlLabel').textContent = !busy ? (done && f.result.report.flat ? 'Download PDF/X-1a' : `Download CMYK ${EXT_LABEL[ext]}`) : f.status === 'working' ? `Converting… ${Math.round(f.progress * 100)}%` : 'Waiting…';
   b.setAttribute('aria-busy', String(!!busy));
   $('#dlSize').textContent = done ? fmtSize(f.result.bytes.byteLength) : '';
-  const n = state.files.filter((x) => x.status === 'done').length, all = $('#dlAll');
-  all.hidden = n < 2; all.textContent = `Download all ${n} files`;
+  const zip = zipMode();
+  const swap = $('#fmtSwap');
+  // In zip mode the switch covers every image in the zip; otherwise the selected image.
+  const images = zip ? doneFiles().filter((x) => x.kind === 'image').length : f && f.kind === 'image' ? 1 : 0;
+  const what = !zip ? '' : images > 1 ? ' images' : ' the image';
+  swap.hidden = !images;
+  swap.textContent = `Save${what} as ${state.imgfmt === 'tif' ? 'JPG' : 'TIFF'} instead`;
+  if (zip) {
+    const files = doneFiles();
+    b.disabled = false; b.setAttribute('aria-busy', 'false');
+    $('#dlLabel').textContent = `Download all ${files.length} (ZIP)`;
+    $('#dlSize').textContent = fmtSize(files.reduce((t, x) => t + x.result.bytes.byteLength, 0));
+  }
 }
 
 /* ------------------------------------------------------------ preview: the sheet, the room light, compare */
@@ -4506,7 +4588,7 @@ document.addEventListener('keydown', (e) => {
   if ($('dialog[open]')) return;
   const mod = MAC ? e.metaKey : e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); $('#pick').click(); }
-  else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); const f = sel(); if (f && f.status === 'done') download(f); }
+  else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (!$('#dl').disabled) $('#dl').click(); }
   else if (!mod && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest('input,button,[role=option],dialog') && doc && !$('#pager').hidden) {
     e.preventDefault(); $(e.key === 'ArrowLeft' ? '#prev' : '#next').click();
   }

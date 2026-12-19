@@ -12,7 +12,7 @@ computer: files are never uploaded, and it works offline.
 ## Features
 
 - **PDFs stay editable.** Only the colours change. Text, vectors, fonts and layout stay as they are.
-- **Images too.** PNG and JPG become CMYK TIFF or CMYK JPG.
+- **Images too.** PNG and JPG become CMYK JPG, or CMYK TIFF if you prefer.
 - **Print preview.** Compare your original with a simulation of the printed result.
 - **Sharp text, rich blacks.** Black text prints in black ink only. Large black areas get a rich black.
 - **Print checks.** Page boundaries, image resolution, fonts and ink coverage at a glance.

@@ -87,8 +87,8 @@ try {
   const steps = [
     ['PDF on coated paper', pdfFile, 'application/pdf', ''],
     ['PDF on uncoated paper', pdfFile, 'application/pdf', `$('#paper [data-v=uncoated]').click(); await wait(() => status() === 'done' || status() === 'error'); await new Promise((r) => setTimeout(r, 600)); await wait(() => status() === 'done' || status() === 'error');`],
-    ['PNG to CMYK TIFF', pngFile, 'image/png', ''],
-    ['PNG to CMYK JPG', pngFile, 'image/png', `$('#imgfmt [data-v=jpg]').click(); await new Promise((r) => setTimeout(r, 600)); await wait(() => status() === 'done' || status() === 'error');`],
+    ['PNG to CMYK JPG', pngFile, 'image/png', ''],
+    ['PNG to CMYK TIFF', pngFile, 'image/png', `$('#imgfmt [data-v=tif]').click(); await new Promise((r) => setTimeout(r, 600)); await wait(() => status() === 'done' || status() === 'error');`],
     ['PDF/X-1a copy', pdfFile, 'application/pdf', `$('#pdfx').click(); await new Promise((r) => setTimeout(r, 600)); await wait(() => status() === 'done' || status() === 'error', 600000);`],
   ];
   for (const [label, file, type, extra] of steps) {

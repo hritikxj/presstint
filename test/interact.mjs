@@ -1,6 +1,6 @@
 // Interaction checks on the built page (offline, file://): two files, paper switch reconverts, compare slider
 // (drag + keys), view modes, image-format section, remove. Usage: node test/interact.mjs <pdf> <png>
-import { spawn } from 'child_process'; import path from 'path'; import fs from 'fs'; import os from 'os';
+import { spawn, execFileSync } from 'child_process'; import path from 'path'; import fs from 'fs'; import os from 'os';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const [pdf, png] = process.argv.slice(2).map((p) => path.resolve(p));
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'cmyk-int-'));
@@ -33,7 +33,19 @@ await sleep(300);
 check('download button shows progress while converting', /Converting|Waiting/.test(await ev("document.querySelector('#dlLabel').textContent")), await ev("document.querySelector('#dlLabel').textContent"));
 check('two files convert on their own', (await waitAll()) === 'done,done', await statuses());
 check('images section appears with an image file', await ev("!document.querySelector('#imgSec').hidden"));
-check('download all offered', await ev("document.querySelector('#dlAll').textContent"), await ev("document.querySelector('#dlAll').hidden ? 'hidden' : document.querySelector('#dlAll').textContent"));
+check('download all offered', /^Download all 2 \(ZIP\)$/.test(await ev("document.querySelector('#dlLabel').textContent")), await ev("document.querySelector('#dlLabel').textContent"));
+{
+  const z = await ev(`(async()=>{let blob,name;const o=URL.createObjectURL;URL.createObjectURL=(b)=>{blob=b;return o.call(URL,b)};const c=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){name=this.download};document.querySelector('#dl').click();await new Promise(r=>setTimeout(r,500));URL.createObjectURL=o;HTMLAnchorElement.prototype.click=c;if(!blob)return null;const b=new Uint8Array(await blob.arrayBuffer());let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));return {name,type:blob.type,b64:btoa(s)}})()`);
+  let info = 'no zip';
+  if (z) {
+    const zp = path.resolve('test/out/download-all.zip'); fs.mkdirSync(path.dirname(zp), { recursive: true }); fs.writeFileSync(zp, Buffer.from(z.b64, 'base64'));
+    info = execFileSync('python3', ['-I', '-c', 'import zipfile,sys,json; z=zipfile.ZipFile(sys.argv[1]); print(json.dumps([z.testzip(), z.namelist()]))', zp]).toString().trim();
+  }
+  const [bad, names] = z ? JSON.parse(info) : [1, []];
+  check('one button and at most one link under it', (await ev("[...document.querySelectorAll('.foot button')].filter(b=>b.offsetWidth).length")) <= 2, await ev("[...document.querySelectorAll('.foot button')].filter(b=>b.offsetWidth).map(b=>b.textContent.trim()).join(' | ')"));
+  check('file list says what was converted', /colour|image|Already CMYK|px/.test(await ev("[...document.querySelectorAll('.file .m')].map(e=>e.textContent).join(' | ')")) && !(await ev("document.body.innerText")).includes('0 colours'), await ev("[...document.querySelectorAll('.file .m')].map(e=>e.textContent).join(' | ')"));
+  check('main button saves one zip with both files', z && z.type === 'application/zip' && /\.zip$/.test(z.name) && bad === null && names.length === 2 && names.every((n) => / CMYK\.(pdf|tif|jpg)$/.test(n)), (z ? z.name + ' ' : '') + info);
+}
 check('ΔE explained', (await ev("document.querySelector('#chNote').textContent")).includes('under 2'));
 check('sheet visible, drop hidden', await ev("!document.querySelector('#sheet').hidden && document.querySelector('#drop').hidden"));
 // Let the initial reveal finish before watching for an unintended replay on release.
@@ -101,7 +113,16 @@ check('uncoated shows the plain paper hint', await ev("!document.querySelector('
 // select the image, then remove it
 await ev("document.querySelectorAll('#files .file')[1].click()");
 await sleep(800);
-check('selecting the image updates the panel', (await ev("document.querySelector('#dlLabel').textContent")) === 'Download CMYK TIFF', await ev("document.querySelector('#dlLabel').textContent"));
+check('only the selected row shows its own download', await ev("(()=>{const g=[...document.querySelectorAll('#files .file .g')];return g.length===2 && g.filter(b=>b.offsetWidth).length===1 && !!document.querySelector('#files .file[aria-selected=true] .g').offsetWidth && document.querySelector('#files .file[aria-selected=true] .g').getAttribute('aria-label')==='Download only vivid CMYK.jpg'})()"), await ev("[...document.querySelectorAll('#files .file .g')].map(b=>b.getAttribute('aria-label')+':'+b.offsetWidth).join(' | ')"));
+{
+  const one = await ev(`(async()=>{let name;const c=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){name=this.download};document.querySelector('#files .file[aria-selected=true] .g').click();await new Promise(r=>setTimeout(r,300));HTMLAnchorElement.prototype.click=c;return name+' | selected still: '+document.querySelector('#files .file[aria-selected=true] .n').title})()`);
+  check('the row download saves just that file', one === 'vivid CMYK.jpg | selected still: vivid.png', one);
+}
+check('zip with one image offers TIFF for that image', await ev("!document.querySelector('#fmtSwap').hidden && document.querySelector('#fmtSwap').textContent === 'Save the image as TIFF instead'"), await ev("document.querySelector('#fmtSwap').textContent"));
+await ev("document.querySelectorAll('#files .file')[0].click()"); await sleep(500);
+check('font warning names the missing font', (await ev("document.querySelector('#status').textContent")) === 'Font “Helvetica” isn’t in this PDF. Export again with fonts embedded.', await ev("document.querySelector('#status').textContent"));
+await ev("document.querySelectorAll('#files .file')[1].click()"); await sleep(500);
+check('ready message counts the files', (await ev("document.querySelector('#status').textContent")) === 'All 2 files are ready to download.', await ev("document.querySelector('#status').textContent"));
 await ev("document.querySelectorAll('#files .file')[1].querySelector('.x').click()");
 await sleep(800);
 check('remove leaves one file, selects the PDF', (await statuses()) === 'done' && (await ev("document.querySelector('#dlLabel').textContent")) === 'Download CMYK PDF');
@@ -109,7 +130,14 @@ check('images section hides again', await ev("document.querySelector('#imgSec').
 check('undo toast appears', await ev("!document.querySelector('#toast').hidden && document.querySelector('#toastText').textContent.startsWith('Removed')"));
 await ev("document.querySelector('#undo').click()"); await sleep(600);
 check('undo brings the file back', (await waitAll()) === 'done,done', await statuses());
-await ev("document.querySelectorAll('#files .file')[1].querySelector('.x').click()"); await sleep(400);
+// with only an image left, it saves as JPG and a link under the download button switches it to TIFF and back
+await ev("document.querySelectorAll('#files .file')[0].querySelector('.x').click()"); await sleep(600);
+check('image alone saves as JPG and offers TIFF', await ev("!document.querySelector('#fmtSwap').hidden && document.querySelector('#fmtSwap').textContent === 'Save as TIFF instead' && document.querySelector('#dlLabel').textContent === 'Download CMYK JPG'"), await ev("document.querySelector('#fmtSwap').textContent"));
+await ev("document.querySelector('#fmtSwap').click()");
+check('the link reconverts the image as TIFF', (await waitAll()) === 'done' && (await ev("document.querySelector('#dlLabel').textContent")) === 'Download CMYK TIFF' && (await ev("document.querySelector('#fmtSwap').textContent")) === 'Save as JPG instead', await ev("document.querySelector('#dlLabel').textContent"));
+await ev("document.querySelector('#fmtSwap').click()"); await waitAll();
+check('and back to JPG', (await ev("document.querySelector('#dlLabel').textContent")) === 'Download CMYK JPG');
+await ev("document.querySelectorAll('#files .file')[1]?.querySelector('.x').click()"); await sleep(400);
 await ev("document.querySelector('#files .file .x').click()"); await sleep(500);
 check('removing the last file returns to empty state', await ev("!document.querySelector('#drop').hidden && document.querySelector('#title').textContent.startsWith('Make it')"));
 await ev("document.querySelector('#undo').click()");
